@@ -19,4 +19,6 @@ gh repo clone mathiassjesus1-spec/ia-chat /root/ia-chat -- --depth 1
 bash /root/ia-chat/deploy/hostinger/instalar.sh
 ```
 
-O instalador ainda não foi rodado num VPS de verdade. Rodar de novo atualiza para a versão mais nova do repositório.
+Depois de instalar, o **Console web** da Hostinger para de entrar (ele usa SSH, e o firewall fecha o SSH para a internet). Entre pelo Tailscale: `ssh root@<ip 100.x do servidor>`.
+
+Primeira instalação real: 2026-12-02, KVM 2 da Hostinger, Ubuntu 24.04.5. Rodar de novo atualiza para a versão mais nova do repositório.

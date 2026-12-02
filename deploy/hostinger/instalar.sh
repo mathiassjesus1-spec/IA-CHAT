@@ -38,7 +38,7 @@ tailscale status >/dev/null 2>&1 || tailscale up
 id $USUARIO >/dev/null 2>&1 || useradd --create-home --shell /bin/bash $USUARIO
 tailscale set --operator=$USUARIO
 
-passo "Firewall: só o Tailscale entra"
+passo "Firewall: só o Tailscale entra (o Console web da Hostinger usa SSH e para de funcionar; entre com ssh root@<ip 100.x> pelo Tailscale)"
 ufw --force reset >/dev/null
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
@@ -100,3 +100,4 @@ systemctl restart openmausbot
 passo "Pronto"
 echo "Falta entrar com o Claude (uma vez):   sudo -iu $USUARIO .local/bin/claude"
 echo "Para ligar um aparelho:                 sudo -iu $USUARIO .local/bin/openmausbot pair"
+echo "Terminal daqui em diante: o Console web da Hostinger não entra mais. Use, com o Tailscale ligado: ssh root@$(tailscale ip -4 2>/dev/null | head -1)"
