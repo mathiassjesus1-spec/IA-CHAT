@@ -1,0 +1,74 @@
+# App Android do IA-CHAT: uma janela para o servidor do dono (mobile/android).
+# Roda só quando mobile/ muda ou quando é pedido à mão. Publica o APK em Releases para baixar no celular.
+# Com os segredos IACHAT_ASSINATURA_B64 (chave .p12 em base64, alias "iachat") e IACHAT_ASSINATURA_SENHA o APK
+# sai assinado e as próximas versões instalam por cima. Sem eles sai o APK de teste: para atualizar, desinstale antes.
+name: APK
+
+on:
+  push:
+    branches: ['**']
+    paths: ['mobile/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Chave de assinatura (só dos segredos do GitHub)
+        env:
+          IACHAT_ASSINATURA_B64: ${{ secrets.IACHAT_ASSINATURA_B64 }}
+        run: |
+          echo "VERSAO=$(tr -d ' \r\n' < mobile/VERSAO)" >> "$GITHUB_ENV"
+          if [ -n "$IACHAT_ASSINATURA_B64" ]; then
+            echo "$IACHAT_ASSINATURA_B64" | base64 -d > "$RUNNER_TEMP/iachat.p12"
+            echo "IACHAT_ASSINATURA_ARQ=$RUNNER_TEMP/iachat.p12" >> "$GITHUB_ENV"
+            echo "TAREFA=assembleRelease" >> "$GITHUB_ENV"; echo "TIPO=release" >> "$GITHUB_ENV"
+          else
+            echo "TAREFA=assembleDebug" >> "$GITHUB_ENV"; echo "TIPO=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: Montar o APK
+        working-directory: mobile/android
+        env:
+          IACHAT_ASSINATURA_SENHA: ${{ secrets.IACHAT_ASSINATURA_SENHA }}
+          IACHAT_VERSAO_CODIGO: ${{ github.run_number }}
+          IACHAT_VERSAO: ${{ env.VERSAO }}
+        run: |
+          chmod +x gradlew
+          ./gradlew "$TAREFA" --no-daemon --stacktrace
+
+      - name: Dar nome
+        run: |
+          cp "mobile/android/app/build/outputs/apk/$TIPO/app-$TIPO.apk" "IA-CHAT-$VERSAO.apk"
+          rm -f "$RUNNER_TEMP/iachat.p12"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IA-CHAT-apk
+          path: IA-CHAT-*.apk
+
+      - name: Publicar em Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="app-v$VERSAO"
+          NOTA="Baixe o arquivo .apk no celular e abra para instalar. Na primeira vez o app pede o endereço do seu servidor."
+          gh release view "$TAG" >/dev/null 2>&1 \
+            && gh release upload "$TAG" "IA-CHAT-$VERSAO.apk" --clobber \
+            || gh release create "$TAG" "IA-CHAT-$VERSAO.apk" --target "$GITHUB_SHA" --prerelease --title "IA-CHAT para Android $VERSAO" --notes "$NOTA"

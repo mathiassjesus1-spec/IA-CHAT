@@ -1,0 +1,311 @@
+package com.mathias.iachat;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The owner's MausBot server in a full-screen window. The server's address is asked once and kept on the phone;
+ * holding Back opens that screen again. Nothing leaves the phone but requests to that one address.
+ */
+public class MainActivity extends Activity {
+    private static final String PREFS = "iachat";
+    private static final String KEY_SERVER = "servidor";
+    private static final int ASK_MEDIA = 1;
+    private static final int PICK_FILE = 2;
+
+    private FrameLayout root;
+    private WebView web;
+    private String server;
+    private PermissionRequest waitingMedia;
+    private ValueCallback<Uri[]> waitingFiles;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.fundo));
+        root.setFitsSystemWindows(true);
+        setContentView(root);
+        server = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, "");
+        if (server.isEmpty()) showAddress(null);
+        else openServer();
+    }
+
+    /** A full address with a scheme and a host, without a trailing slash; null when it is not one. */
+    static String cleanAddress(String typed) {
+        String text = typed == null ? "" : typed.trim();
+        if (text.isEmpty()) return null;
+        if (!text.contains("://")) text = "https://" + text;
+        Uri uri = Uri.parse(text);
+        String scheme = uri.getScheme();
+        if (uri.getHost() == null || uri.getHost().isEmpty()) return null;
+        if (!"https".equals(scheme) && !"http".equals(scheme)) return null;
+        while (text.endsWith("/")) text = text.substring(0, text.length() - 1);
+        return text;
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private TextView text(int resource, int sizeSp, int color) {
+        TextView view = new TextView(this);
+        view.setText(resource);
+        view.setTextSize(sizeSp);
+        view.setTextColor(color);
+        return view;
+    }
+
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_VERTICAL);
+        column.setPadding(dp(28), dp(28), dp(28), dp(28));
+        return column;
+    }
+
+    private void show(View view) {
+        root.removeAllViews();
+        root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showAddress(String problem) {
+        LinearLayout column = column();
+        column.addView(text(R.string.titulo, 22, Color.WHITE));
+        TextView help = text(R.string.ajuda, 14, 0xFFA1A6B0);
+        help.setPadding(0, dp(8), 0, dp(20));
+        column.addView(help);
+
+        final EditText field = new EditText(this);
+        field.setHint(R.string.exemplo);
+        field.setText(server);
+        field.setSingleLine(true);
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(0xFF6B7280);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        field.setImeOptions(EditorInfo.IME_ACTION_GO);
+        column.addView(field);
+
+        final TextView warning = text(R.string.endereco_ruim, 13, 0xFFF87171);
+        warning.setPadding(0, dp(8), 0, 0);
+        warning.setVisibility(problem == null ? View.GONE : View.VISIBLE);
+        if (problem != null) warning.setText(problem);
+        column.addView(warning);
+
+        Button enter = new Button(this);
+        enter.setText(R.string.entrar);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.topMargin = dp(20);
+        column.addView(enter, gap);
+
+        final Runnable save = () -> {
+            String address = cleanAddress(field.getText().toString());
+            if (address == null) {
+                warning.setText(R.string.endereco_ruim);
+                warning.setVisibility(View.VISIBLE);
+                return;
+            }
+            server = address;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SERVER, address).apply();
+            openServer();
+        };
+        enter.setOnClickListener((view) -> save.run());
+        field.setOnEditorActionListener((view, action, event) -> {
+            save.run();
+            return true;
+        });
+        closeWeb();
+        show(column);
+    }
+
+    private void showOffline() {
+        LinearLayout column = column();
+        column.addView(text(R.string.sem_conexao, 16, Color.WHITE));
+        Button retry = new Button(this);
+        retry.setText(R.string.tentar);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.topMargin = dp(20);
+        column.addView(retry, gap);
+        Button change = new Button(this);
+        change.setText(R.string.trocar);
+        column.addView(change);
+        retry.setOnClickListener((view) -> openServer());
+        change.setOnClickListener((view) -> showAddress(null));
+        closeWeb();
+        show(column);
+    }
+
+    private void closeWeb() {
+        if (web == null) return;
+        web.stopLoading();
+        web.destroy();
+        web = null;
+    }
+
+    private boolean sameServer(Uri uri) {
+        Uri home = Uri.parse(server);
+        return home.getHost() != null && home.getHost().equalsIgnoreCase(uri.getHost());
+    }
+
+    private void openServer() {
+        closeWeb();
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.fundo));
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setUserAgentString(settings.getUserAgentString() + " IACHAT-Android");
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (sameServer(request.getUrl())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                } catch (RuntimeException ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showOffline();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                // Only the owner's own server may use the microphone or the camera.
+                if (!sameServer(request.getOrigin())) {
+                    request.deny();
+                    return;
+                }
+                List<String> needed = new ArrayList<>();
+                for (String resource : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needed.add(Manifest.permission.RECORD_AUDIO);
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needed.add(Manifest.permission.CAMERA);
+                }
+                List<String> missing = new ArrayList<>();
+                for (String permission : needed) {
+                    if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) missing.add(permission);
+                }
+                if (missing.isEmpty()) {
+                    request.grant(request.getResources());
+                    return;
+                }
+                if (waitingMedia != null) waitingMedia.deny();
+                waitingMedia = request;
+                requestPermissions(missing.toArray(new String[0]), ASK_MEDIA);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (waitingFiles != null) waitingFiles.onReceiveValue(null);
+                waitingFiles = callback;
+                try {
+                    startActivityForResult(params.createIntent(), PICK_FILE);
+                } catch (RuntimeException error) {
+                    waitingFiles = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        show(web);
+        web.loadUrl(server);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != ASK_MEDIA || waitingMedia == null) return;
+        boolean all = results.length > 0;
+        for (int result : results) all = all && result == PackageManager.PERMISSION_GRANTED;
+        if (all) waitingMedia.grant(waitingMedia.getResources());
+        else waitingMedia.deny();
+        waitingMedia = null;
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK_FILE || waitingFiles == null) return;
+        waitingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        waitingFiles = null;
+    }
+
+    @Override
+    public boolean onKeyDown(int key, KeyEvent event) {
+        if (key == KeyEvent.KEYCODE_BACK) {
+            event.startTracking();
+            return true;
+        }
+        return super.onKeyDown(key, event);
+    }
+
+    @Override
+    public boolean onKeyLongPress(int key, KeyEvent event) {
+        if (key == KeyEvent.KEYCODE_BACK) {
+            showAddress(null);
+            return true;
+        }
+        return super.onKeyLongPress(key, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int key, KeyEvent event) {
+        if (key == KeyEvent.KEYCODE_BACK && event.isTracking() && !event.isCanceled()) {
+            if (web != null && web.canGoBack()) web.goBack();
+            else moveTaskToBack(true);
+            return true;
+        }
+        return super.onKeyUp(key, event);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeWeb();
+        super.onDestroy();
+    }
+}
