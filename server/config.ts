@@ -10,8 +10,10 @@ import type { ImageGenerationConfig } from "../shared/image-generation.ts";
 import { imageGenConfigSchema, imageGenPatchSchema, keepKeysOutOfImageModels, type ImageGenCredentialPatch } from "./image-generation-config.ts";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { configSecretKey, containsPlainSecret, openConfigSecrets, sealConfigSecrets } from "./config-secrets.ts";
 import { isValidSshAlias, normalizeVpsConfig, storedVpsServersSchema, vpsConfigSchema, vpsIdleConfigSchema, vpsServersSchema, type VpsConfig, type VpsServer } from "./vps-config.ts";
-import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBackup } from "./config-backup.ts";
+import { configBackupRefusal, configSaveRefusal, listConfigBackups, readConfigFile, writeConfigBackup } from "./config-backup.ts";
+const listConfigBackupNames = (dir: string): string[] => listConfigBackups(dir).map((copy) => copy.name);
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
 import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
@@ -505,7 +507,7 @@ export function browserProfilePartitionTarget(
 }
 
 export function parseStoredConfig(value: JsonValue): AppConfig {
-  const parsed = storedAppConfigSchema.safeParse(value);
+  const parsed = storedAppConfigSchema.safeParse(openConfigSecrets(value));
   if (!parsed.success) throw new Error(schemaIssue(parsed.error, "Invalid stored configuration"));
   return parsed.data;
 }
@@ -951,7 +953,7 @@ export function saveConfig(
   }
   mkdirSync(DATA_DIR, { recursive: true });
   if (read.state === "ok" && !writeConfigBackup(p, read.text)) throw configBackupRefusal(p);
-  writeFileAtomic(p, JSON.stringify(disk, null, 2), { mode: 0o600 });
+  writeFileAtomic(p, JSON.stringify(sealConfigSecrets(disk), null, 2), { mode: 0o600 });
   storedConfig.forget();
   for (const listener of configSaveListeners) {
     try {
@@ -1189,4 +1191,21 @@ export function customMcpServers(cfg: AppConfig, only?: string[], botId?: string
       : { command: parsed.server.command, args: parsed.server.args, env: parsed.server.env };
   }
   return out;
+}
+
+/** Seals the keys a config.json (and its dated copies) still holds as plain text, once a config key is set.
+ * Returns how many files were rewritten. Nothing happens without a key. */
+export function sealStoredConfigFiles(dataDir: string = DATA_DIR): number {
+  if (!configSecretKey()) return 0;
+  let rewritten = 0;
+  const names = [ "config.json", ...listConfigBackupNames(dataDir) ];
+  for (const name of names) {
+    const file = join(dataDir, name);
+    const read = readConfigFile(file);
+    if (read.state !== "ok" || !containsPlainSecret(read.value)) continue;
+    writeFileAtomic(file, JSON.stringify(sealConfigSecrets(read.value), null, 2), { mode: 0o600 });
+    rewritten += 1;
+  }
+  if (rewritten) storedConfig.forget();
+  return rewritten;
 }

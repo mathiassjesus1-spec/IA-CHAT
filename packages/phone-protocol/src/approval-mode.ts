@@ -69,11 +69,11 @@ export function isApprovalMode(value: unknown): value is ApprovalMode {
   return typeof value === "string" && (APPROVAL_MODES as readonly string[]).includes(value);
 }
 
-/** The level a bot or conversation runs at until a person picks one: Full
- * access, as in t3code (its DEFAULT_RUNTIME_MODE). Each provider maps it to
- * its own most permissive mode; a real question or a missing credential
- * still reaches a person. */
-export const DEFAULT_APPROVAL_MODE: ApprovalMode = "full";
+/** The level a bot or conversation runs at until a person picks one.
+ * Fork: Ask (upstream: Full access). A bot on a VPS asks before running a
+ * command, editing a file or using a tool; the person can still raise one bot
+ * or one conversation to Full access by hand. */
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
 
 let defaultApprovalMode: ApprovalMode = DEFAULT_APPROVAL_MODE;
 

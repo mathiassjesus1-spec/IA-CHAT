@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Instala este MausBot num VPS Ubuntu 24.04 (Hostinger), com acesso só pelo Tailscale e chaves criptografadas.
+# Rode como root, depois de `gh auth login` (o repositório é privado). Pode rodar de novo: ele atualiza.
+set -euo pipefail
+
+REPO="${MAUSBOT_REPO:-mathiassjesus1-spec/ia-chat}"
+RAMO="${MAUSBOT_RAMO:-main}"
+USUARIO=maus
+CASA=/home/$USUARIO
+FONTE=$CASA/ia-chat
+CRED=/etc/openmausbot/config-key.cred
+
+[ "$(id -u)" = 0 ] || { echo "Rode como root."; exit 1; }
+passo() { printf '\n== %s\n' "$1"; }
+
+passo "Pacotes"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq curl git ufw openssl ca-certificates
+if ! node --version 2>/dev/null | grep -q '^v2[4-9]'; then
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+  apt-get install -y -qq nodejs
+fi
+npm install -g --no-audit --no-fund pnpm@10.33.0 >/dev/null
+command -v gh >/dev/null || apt-get install -y -qq gh
+gh auth status >/dev/null 2>&1 || { echo "Antes rode: gh auth login   (escolha GitHub.com, HTTPS, Login with a web browser)"; exit 1; }
+
+passo "Tailscale"
+command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+tailscale status >/dev/null 2>&1 || tailscale up
+id $USUARIO >/dev/null 2>&1 || useradd --create-home --shell /bin/bash $USUARIO
+tailscale set --operator=$USUARIO
+
+passo "Firewall: só o Tailscale entra"
+ufw --force reset >/dev/null
+ufw default deny incoming >/dev/null
+ufw default allow outgoing >/dev/null
+ufw allow in on tailscale0 >/dev/null
+ufw allow 41641/udp >/dev/null
+ufw --force enable >/dev/null
+
+passo "Código"
+if [ -d "$FONTE/.git" ]; then
+  git -C "$FONTE" fetch --depth 1 origin "$RAMO" && git -C "$FONTE" reset --hard FETCH_HEAD
+else
+  rm -rf "$FONTE"
+  gh repo clone "$REPO" "$FONTE" -- --depth 1 --branch "$RAMO"
+fi
+chown -R $USUARIO:$USUARIO "$FONTE"
+
+passo "Montando (leva alguns minutos)"
+sudo -iu $USUARIO bash -c "cd '$FONTE' && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
+
+passo "Claude Code para os bots"
+sudo -iu $USUARIO bash -c 'npm install --global --prefix "$HOME/.local" --no-audit --no-fund @anthropic-ai/claude-code >/dev/null'
+
+passo "Chave mestra das chaves (criptografada pelo systemd, nunca aparece na tela)"
+mkdir -p /etc/openmausbot && chmod 700 /etc/openmausbot
+if [ ! -f "$CRED" ]; then
+  openssl rand -base64 32 | systemd-creds encrypt --name=omb-config-key - "$CRED"
+  chmod 600 "$CRED"
+fi
+
+passo "Serviço"
+cat > /etc/systemd/system/openmausbot.service <<UNIT
+[Unit]
+Description=MausBot
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=$USUARIO
+WorkingDirectory=$CASA
+Environment=HOME=$CASA
+Environment=PATH=$CASA/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=OMB_REQUIRE_SEALED_CONFIG=1
+LoadCredentialEncrypted=omb-config-key:$CRED
+ExecStart=$CASA/.local/bin/openmausbot serve --tailscale
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+[ -f /etc/openmausbot/central.env ] && sed -i '/^LoadCredentialEncrypted=omb-config-key/a EnvironmentFile=/etc/openmausbot/central.env' /etc/systemd/system/openmausbot.service
+systemctl daemon-reload
+systemctl enable --now openmausbot
+systemctl restart openmausbot
+
+passo "Pronto"
+echo "Falta entrar com o Claude (uma vez):   sudo -iu $USUARIO .local/bin/claude"
+echo "Para ligar um aparelho:                 sudo -iu $USUARIO .local/bin/openmausbot pair"

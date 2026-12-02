@@ -67,7 +67,8 @@ where they belong instead of adding new places.
   the default, or one ring) has a row in Appearance in Advanced mode; the order of
   the composer's end buttons has no row. Both default to what the app drew before.
 - **No new asks.** No new permission asks, approval cards, confirm dialogs,
-  nags or waits that interrupt the person, and no default below Full access.
+  nags or waits that interrupt the person. This fork's default level is Ask
+  (upstream: Full access), the owner's call for a server that runs tools.
   A bot gets on with the work; a change that needs undoing gets **Undo**.
 - **Bots set themselves up.** A new bot asks its questions in chat
   (`/setup`). Don't add form fields for things the bot can learn by asking.
