@@ -25,6 +25,13 @@ npm install -g --no-audit --no-fund pnpm@10.33.0 >/dev/null
 command -v gh >/dev/null || apt-get install -y -qq gh
 gh auth status >/dev/null 2>&1 || { echo "Antes rode: gh auth login   (escolha GitHub.com, HTTPS, Login with a web browser)"; exit 1; }
 
+passo "Memória extra (a montagem do app passa de 2 GB)"
+if ! swapon --show | grep -q /swapfile; then
+  [ -f /swapfile ] || { fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null; }
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 passo "Tailscale"
 command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
 tailscale status >/dev/null 2>&1 || tailscale up
@@ -49,7 +56,7 @@ fi
 chown -R $USUARIO:$USUARIO "$FONTE"
 
 passo "Montando (leva alguns minutos)"
-sudo -iu $USUARIO bash -c "cd '$FONTE' && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
+sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
 
 passo "Claude Code para os bots"
 sudo -iu $USUARIO bash -c 'npm install --global --prefix "$HOME/.local" --no-audit --no-fund @anthropic-ai/claude-code >/dev/null'
