@@ -7561,6 +7561,7 @@
   "botIdentity.material.off": "Liso",
   "botIdentity.material.matte": "Fosco",
   "botIdentity.material.metallic": "Metálico",
+  "botIdentity.material.glass": "Vidro",
   "botIdentity.material.fluffy": "Fofo",
   "botIdentity.avatar": "Avatar",
   "botIdentity.resetMascot": "Redefinir mascote",

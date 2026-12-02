@@ -7922,6 +7922,7 @@
   "botIdentity.material.off": "Flat",
   "botIdentity.material.matte": "Matte",
   "botIdentity.material.metallic": "Metallic",
+  "botIdentity.material.glass": "Glass",
   "botIdentity.material.fluffy": "Fluffy",
   "botIdentity.avatar": "Avatar",
   "botIdentity.resetMascot": "Reset mascot",

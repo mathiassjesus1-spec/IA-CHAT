@@ -123,6 +123,7 @@ describe("mascotBody", () => {
       ok: false,
       error:
         "mascotBody must be cursor, blob, circle, squircle, capsule, drop, shield, hexagon, diamond, star, " +
+        "kitten, bear, bunny, fox, drip, cloud, pillow, pebble, mound, pill, peak, phantom, bean, honeycomb, heart, pear, ears, " +
         "pumpkin, ghost, witch, bat, cat, skull, monster, mummy, vampire, spider, " +
         "rocket, anaar, chakri, sparkler, bomb, laddu, chakli, jalebi, katli, karanji, " +
         "obj-controller, obj-barbell, obj-mug, obj-lightbulb, obj-chat, obj-sprout, obj-watering-can, obj-book, " +
@@ -161,7 +162,7 @@ describe("mascotBodyColor", () => {
 });
 
 describe("mascotMaterial", () => {
-  it.each(["fluffy", "matte", "metallic", null] as const)("accepts %s at both profile boundaries", (mascotMaterial) => {
+  it.each(["fluffy", "matte", "metallic", "glass", null] as const)("accepts %s at both profile boundaries", (mascotMaterial) => {
     for (const strict of [true, false]) {
       expect(parseBotProfilePatch({ mascotMaterial }, strict)).toEqual({ ok: true, patch: { mascotMaterial } });
     }
@@ -169,7 +170,7 @@ describe("mascotMaterial", () => {
 
   it.each(["Fluffy", "fuzzy", "velvet", "flat", "", 1, {}])("rejects %j", (mascotMaterial) => {
     expect(parseBotProfilePatch({ mascotMaterial } as never, true)).toEqual({
-      ok: false, error: "mascotMaterial must be fluffy, matte, metallic, or null",
+      ok: false, error: "mascotMaterial must be fluffy, matte, metallic, glass, or null",
     });
   });
 });

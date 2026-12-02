@@ -619,7 +619,7 @@ describe("the avatar editor", () => {
     const choices = segment(bare, "data-avatar-material");
     expect(choices.value).toBe("off");
     expect(choices.options.map((option) => [option.value, option.label])).toEqual([
-      ["off", "Flat"], ["matte", "Matte"], ["metallic", "Metallic"], ["fluffy", "Fluffy"],
+      ["off", "Flat"], ["matte", "Matte"], ["metallic", "Metallic"], ["glass", "Glass"], ["fluffy", "Fluffy"],
     ]);
     for (const finish of ["matte", "metallic", "fluffy"]) {
       choices.onChange(finish);
