@@ -1341,6 +1341,8 @@
   "settings.userBubbles.title": "Colorear mis mensajes",
   "settings.userBubbles.subtitle": "En un chat individual, tus mensajes se rellenan con un degradado del color de ese bot. Los grupos mantienen la burbuja neutra.",
   "settings.userBubbles.aria": "Colorear mis mensajes con el color del bot",
+  "settings.uiSounds.title": "Sonidos de la interfaz",
+  "settings.uiSounds.subtitle": "Un sonido breve al enviar, cuando un bot termina y cuando uno te necesita.",
   "settings.advancedMode.title": "Modo avanzado",
   "settings.advancedSetting": "Ajuste avanzado",
   "settings.advancedMode.subtitle": "Muestra todos los controles técnicos en este dispositivo: uso y tokens, el inspector y otras herramientas para creadores. Desactívalo para tener una app más sencilla. No se elimina nada en ningún caso.",

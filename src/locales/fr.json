@@ -3921,6 +3921,8 @@
   "settings.universalPins.subtitle": "Garder les bots épinglés de chaque groupe en haut de la barre latérale, y compris le chef d'un groupe. Ils y restent pendant que le reste de la liste défile.",
   "settings.universalPins.title": "Épingles universelles",
   "settings.userBubbles.aria": "Colorer mes messages avec la couleur du bot",
+  "settings.uiSounds.title": "Sons de l'interface",
+  "settings.uiSounds.subtitle": "Un son bref à l'envoi, quand un bot a terminé et quand l'un d'eux a besoin de vous.",
   "settings.userBubbles.simpleTitle": "Utiliser la couleur du bot pour mes messages",
   "settings.userBubbles.subtitle": "En tête-à-tête, vos messages sont remplis d'un dégradé de la couleur du bot. Les salons gardent la bulle neutre.",
   "settings.welcome.appTour": "Revoir la visite de l'app",

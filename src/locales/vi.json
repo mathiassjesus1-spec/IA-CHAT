@@ -1052,6 +1052,8 @@
   "settings.userBubbles.title": "Tô màu tin nhắn của tôi",
   "settings.userBubbles.subtitle": "Trong cuộc trò chuyện 1-1, tin nhắn của bạn được tô bằng dải màu chuyển sắc theo màu của bot đó. Các phòng vẫn giữ bong bóng màu trung tính.",
   "settings.userBubbles.aria": "Tô màu tin nhắn của tôi theo màu của bot",
+  "settings.uiSounds.title": "Âm thanh giao diện",
+  "settings.uiSounds.subtitle": "Một âm thanh ngắn khi bạn gửi, khi bot làm xong và khi bot cần bạn.",
   "settings.advancedMode.title": "Chế độ nâng cao",
   "settings.advancedSetting": "Cài đặt nâng cao",
   "settings.advancedMode.subtitle": "Hiển thị mọi tùy chọn kỹ thuật trên thiết bị này: mức sử dụng và token, trình kiểm tra và các công cụ khác dành cho nhà phát triển. Hãy tắt để ứng dụng đơn giản hơn. Cả hai cách đều không làm mất dữ liệu nào.",

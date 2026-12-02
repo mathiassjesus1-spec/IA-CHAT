@@ -1053,6 +1053,8 @@
   "settings.userBubbles.title": "Mesajlarımı renklendir",
   "settings.userBubbles.subtitle": "Bire bir sohbette mesajlarınız o botun renginden bir renk geçişiyle doldurulur. Odalarda nötr balon korunur.",
   "settings.userBubbles.aria": "Mesajlarımı botun rengiyle renklendir",
+  "settings.uiSounds.title": "Arayüz sesleri",
+  "settings.uiSounds.subtitle": "Gönderdiğinizde, bir bot bitirdiğinde ve biri size ihtiyaç duyduğunda kısa bir ses.",
   "settings.advancedMode.title": "Gelişmiş mod",
   "settings.advancedSetting": "Gelişmiş ayar",
   "settings.advancedMode.subtitle": "Bu cihazdaki tüm teknik kontrolleri gösterin: kullanım ve token'lar, denetleyici ve geliştiriciler için diğer araçlar. Daha basit bir uygulama için kapatın. Her iki durumda da hiçbir şey silinmez.",

@@ -55,7 +55,9 @@ where they belong instead of adding new places.
 - **Settings for one bot live in its bot panel.** App-wide settings live in
   Settings. Don't add a second home for the same setting.
 - **No new settings.** No new global settings, toggles or hidden flags. Make
-  the behaviour automatic with a good default. An optional field on something
+  the behaviour automatic with a good default. (This fork adds one switch,
+  Appearance → Interface sounds: sound is the one thing a person must be able
+  to silence in the place they'd look for it.) An optional field on something
   the person sets up is fine. One exception: **Settings → Features**, a short
   list of plain on/off switches for whole features some people don't want
   (Skill Burger, thread tabs, room feed). It's there so

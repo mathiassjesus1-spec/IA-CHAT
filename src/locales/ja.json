@@ -1679,6 +1679,8 @@
   "settings.userBubbles.title": "自分のメッセージに色を付ける",
   "settings.userBubbles.subtitle": "1対1のチャットでは、自分のメッセージがそのボットのカラーのグラデーションで表示されます。ルームでは、ニュートラルな吹き出しのままです。",
   "settings.userBubbles.aria": "自分のメッセージにボットの色を付ける",
+  "settings.uiSounds.title": "インターフェースの音",
+  "settings.uiSounds.subtitle": "送信時、ボットの完了時、確認が必要なときに短い音を鳴らします。",
   "settings.advancedMode.title": "詳細モード",
   "settings.advancedSetting": "詳細設定",
   "settings.advancedMode.subtitle": "使用量とトークン、インスペクターなど、開発者向けのすべての操作機能をこのデバイスで表示します。オフにするとアプリの表示がシンプルになります。どちらでもデータは削除されません。",
