@@ -397,8 +397,12 @@ test("the shield's Add a folder from your PC opens main's folder picker and lend
   assert.equal(await declined.handlers.get("lend:add-folder")({}, "garage"), false, "the home-folder warning said no");
   assert.deepEqual(declined.calls.lent, []);
   const notOwn = mainLending({ own: false, chosen: folder });
-  assert.equal(await notOwn.handlers.get("lend:add-folder")({}, "garage"), false);
-  assert.equal(notOwn.calls.picked, undefined, "no picker for a server that isn't the person's own");
+  await assert.rejects(notOwn.handlers.get("lend:add-folder")({}, "garage"), /turned off on this server/, "says why instead of doing nothing");
+  assert.equal(notOwn.calls.picked, undefined, "no picker for a server that can't be lent to");
+  const byHand = mainLending({ own: false, flag: true, chosen: folder });
+  assert.equal(await byHand.handlers.get("lend:add-folder")({}, "garage"), true, "a server lent to by hand saves like Settings does");
+  assert.deepEqual(byHand.calls.saved, [["garage", { folders: [{ ...folder, write: true }], terminal: false, computer: false }]]);
+  assert.deepEqual(byHand.calls.lent, []);
   await assert.rejects(fresh.handlers.get("lend:add-folder")({ page: null, other: true }, "garage"), /main desktop window/);
 });
 

@@ -130,6 +130,17 @@ interface LevelsView {
 const REFRESH_MS = 30_000;
 const LEVELS_CHANGED = "omb-folder-levels-changed";
 
+/** Why lending a folder from the PC failed, in his words: main's reason without Electron's "Error invoking…" wrapper. */
+export function lendProblem(failure: unknown): string {
+  const raw = (failure instanceof Error ? failure.message : String(failure)).replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, "").trim();
+  if (/entire computer or home folder/i.test(raw)) return t("shield.problem.home");
+  if (/at most 20/i.test(raw)) return t("shield.problem.tooMany");
+  if (/turned off on this server/i.test(raw)) return t("shield.problem.off");
+  if (/main desktop window/i.test(raw)) return t("shield.problem.window");
+  if (/sign-in changed/i.test(raw)) return t("shield.problem.signIn");
+  return raw || t("shield.problem.other");
+}
+
 /** The computers the shield lists, from the server: the PC's lent folders and this server's folders, with their levels.
  * `dialogs` holds the box that adds a server folder. */
 export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNode } {
@@ -154,13 +165,14 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
     window.dispatchEvent(new Event(LEVELS_CHANGED));
   }, []);
   // "Add a folder from your PC": the system folder picker lends it at once (lendComputer.addFolder). An older desktop app
-  // only has `choose`, which opens its Settings instead.
+  // only has `choose`, which opens its Settings instead. A refusal says why, in his words, with Try again.
   const lend = window.ogb?.lendComputer;
+  const [pcProblem, setPcProblem] = useState<string | null>(null);
   const choosePc = useMemo(() => lend?.addFolder
-    ? () => void lend.addFolder!(null).then((added) => {
+    ? () => { setPcProblem(null); void lend.addFolder!(null).then((added) => {
       // The server hears of the new folder once the PC reconnects with it: read the levels again shortly after.
       if (added) for (const wait of [800, 2500, 6000]) setTimeout(() => window.dispatchEvent(new Event(LEVELS_CHANGED)), wait);
-    }, () => {})
+    }, (failure: unknown) => setPcProblem(lendProblem(failure))); }
     : lend?.choose ? () => void lend.choose!(null).catch(() => false) : undefined, [lend]);
   const places = useMemo<ShieldPlace[]>(() => {
     if (!view) return [];
@@ -189,6 +201,7 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
     void send("POST", { path: path.trim() }).then(() => setAdding(false), (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)));
   };
   const dialogs = (
+    <>
     <ConfirmDialog
       open={adding}
       title={t("shield.addServer")}
@@ -212,6 +225,18 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
         {error && <span className="text-[13px] text-danger">{error}</span>}
       </div>}
     />
+    <ConfirmDialog
+      open={pcProblem !== null}
+      title={t("shield.pcProblem")}
+      tone="neutral"
+      icon={<FolderPlus size={18} />}
+      confirmLabel={t("shield.tryAgain")}
+      cancelLabel={t("shield.close")}
+      onCancel={() => setPcProblem(null)}
+      onConfirm={() => choosePc?.()}
+      body={<span>{pcProblem}</span>}
+    />
+    </>
   );
   return { places, dialogs };
 }
