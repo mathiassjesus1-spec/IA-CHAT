@@ -1797,6 +1797,8 @@
   "settings.userBubbles.title": "為我的訊息上色",
   "settings.userBubbles.subtitle": "在一對一聊天中，你的訊息會填上該機器人顏色的漸層。房間中則保留中性泡泡。",
   "settings.userBubbles.aria": "用機器人的顏色為我的訊息上色",
+  "settings.uiSounds.title": "介面音效",
+  "settings.uiSounds.subtitle": "傳送時、機器人完成時，以及需要你時，播放簡短音效。",
   "settings.advancedMode.title": "進階模式",
   "settings.advancedSetting": "進階設定",
   "settings.advancedMode.subtitle": "在這部裝置上顯示所有技術控制項：用量與 token、檢查器，以及其他給開發者的工具。關閉即可使用較精簡的介面。無論開或關都不會刪除任何內容。",

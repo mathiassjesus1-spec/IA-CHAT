@@ -5,7 +5,7 @@ import { engineBody } from "../../shared/object-bodies";
 import type { AvatarPatch } from "./avatar-editing";
 import { Segmented } from "./bot-panel/rows";
 
-const FINISHES: readonly ("off" | MascotMaterial)[] = ["off", "matte", "metallic", "fluffy"];
+const FINISHES: readonly ("off" | MascotMaterial)[] = ["off", "matte", "metallic", "glass", "fluffy"];
 
 /** The finish of the engine-drawn bodies; the cursor and festival bodies are always flat, so the row hides for them. */
 export function MascotMaterialPicker({ bot, disabled, onPatch }: {

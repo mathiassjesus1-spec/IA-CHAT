@@ -3,7 +3,7 @@ import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { withOpenSettings } from "@/components/OpenSystemSettings";
 import { useStoreSelector } from "@/state/store-select";
 import { t } from "./i18n";
-import { listensHere, recordsClips, speechBridge } from "./speech";
+import { composerHears, recordsClips, speechBridge } from "./speech";
 
 export function useComposerDictation({ draftId, text, onText }: {
   draftId: string;
@@ -12,7 +12,7 @@ export function useComposerDictation({ draftId, text, onText }: {
 }) {
   const { capabilities } = useDesktopCapabilities();
   const config = useStoreSelector((state) => state.config);
-  const ready = listensHere(capabilities, config);
+  const ready = composerHears(capabilities, config);
   const configNow = useRef(config);
   configNow.current = config;
   const [recording, setRecording] = useState(false);

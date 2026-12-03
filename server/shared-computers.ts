@@ -38,8 +38,10 @@ export const lentMcpServer = z.union([
 export type LentMcpServer = z.infer<typeof lentMcpServer>;
 export const sharedComputerOperation = z.object({
   computer_id: z.string().uuid(),
-  action: z.enum(["list_files", "read_file", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", "mcp_tools", "mcp_call"]),
+  action: z.enum(["list_files", "read_file", "copy_files", "write_file", "edit_file", "append_file", "delete_file", "run_command", "computer_tools", "computer_call", "mcp_tools", "mcp_call"]),
   folder_id: z.string().uuid().optional(), path: z.string().max(2048).optional(),
+  /** copy_files only: files to bring to this server (else every file of the folder at `path`), and only pictures. */
+  paths: z.array(z.string().min(1).max(2048)).max(200).optional(), only_images: z.boolean().optional(),
   content: z.string().max(350_000).optional(), encoding: z.enum(["utf8", "base64"]).optional(),
   old_text: z.string().min(1).max(350_000).optional(), new_text: z.string().max(350_000).optional(),
   expected_sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -127,6 +129,7 @@ export function sharedComputerScopeRefusal(registration: Registration, operation
       return registration.computer ? null : `Apps and screen are not lent to this server. ${lendScreenSteps(deviceWord(registration.platform))}`;
     case "list_files":
     case "read_file":
+    case "copy_files":
     case "write_file":
     case "edit_file":
     case "append_file":
@@ -134,7 +137,7 @@ export function sharedComputerScopeRefusal(registration: Registration, operation
       const lent = registration.folders.find(entry => entry.id === operation.folder_id);
       // On the person's own Cloud the bot can say where a folder is lent from; an ask can't lend one.
       if (!lent) return askTool ? `That folder isn't lent to this Cloud: use a folder_id list_shared_computers gives. If the folder they mean isn't there, say in one sentence that they can share it from the OpenMausBot desktop app, under Files.` : "This folder has not been shared with this server.";
-      if (operation.action === "list_files" || operation.action === "read_file") return null;
+      if (operation.action === "list_files" || operation.action === "read_file" || operation.action === "copy_files") return null;
       if (!lent.write) return "This folder is read-only.";
       return operation.action === "write_file" || registration.fileEdits ? null
         : `${registration.name} runs an older OpenMausBot that only writes whole files: read the file and write it whole with write_file, and tell the person that updating OpenMausBot there lets you change files by a passage.`;
@@ -172,6 +175,8 @@ export class SharedComputers {
   wokeAt: () => number | null = () => null;
   /** On the person's own Cloud, the bots' tool that asks them to turn on what their computer doesn't give now. */
   askTool: string | null = null;
+  /** The composer shield set this lent folder to Off. */
+  folderOff: (folderId: string) => boolean = () => false;
   constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">, copies?: Pick<LentCopies, "away" | "answer">) {
     this.sessionLive = sessionLive; this.lent = lent; this.links = links; this.copies = copies;
   }
@@ -432,6 +437,7 @@ export class SharedComputers {
   /** Another person's computer answers exactly like one that does not exist. */
   async request(operation: Operation, principal: string | null, active: () => boolean, by?: ActingBot | null): Promise<unknown> {
     if (!principal) throw failure("This conversation cannot use a shared computer: only a conversation started by the person who shared it can.", 403);
+    if (operation.folder_id && this.folderOff(operation.folder_id)) throw failure("The person set this folder to Off in the chat's shield: it is out of reach. Don't use it or look for its files another way; if they ask for it, say in one sentence that it is set to Off.", 403);
     const lent = () => this.chosen(principal, operation.computer_id);
     for (const deadline = Date.now() + RECONNECT_WAIT_MS; ;) {
       const known = lent();

@@ -273,6 +273,11 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (Array.isArray(result?.content)) return { text: "", passthrough: result };
     return { text: JSON.stringify(result) };
   }
+  if (name === "github") {
+    const { ok, body } = await apiResponse("/api/internal/github", { method: "POST", body: JSON.stringify(args) });
+    if (!ok) return { text: String(body.error ?? "GitHub did not do that."), isError: true };
+    return { text: JSON.stringify(body.result) };
+  }
   if (name === "tool_result_read") {
     if (typeof args.id !== "string" || !/^r-[0-9a-f-]{36}$/.test(args.id) ||
       (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || Number(args.offset) < 0))) {

@@ -7,6 +7,7 @@ import { fishLiveEndpoint, usableFishAgent } from "./live-fish.ts";
 import { voiceCredential } from "./included-services.ts";
 import { elevenLabsLiveEndpoint, usableElevenLabsAgent } from "./live-elevenlabs.ts";
 import { geminiLiveEndpoint } from "./live-gemini.ts";
+import { isRealtimeModel, realtimeEndpoint } from "./live-realtime.ts";
 
 export const LIVE_IDLE_MINUTES_DEFAULT = 5;
 
@@ -46,7 +47,9 @@ export function liveCallEndpoint(cfg: LiveConfig, env: NodeJS.ProcessEnv = proce
   if (cfg.live?.provider === "fish") return fishLiveEndpoint(usableFishAgent(cfg.live, cfg.tts?.fishKey ?? ""), env);
   if (cfg.live?.provider === "gemini") return geminiLiveEndpoint(env, cfg.live.geminiModel);
   if (cfg.live?.provider === "elevenlabs") return elevenLabsLiveEndpoint(usableElevenLabsAgent(cfg.live, cfg.tts?.key ?? ""), env);
-  return openAiLiveEndpoint(env);
+  const model = cfg.live?.openaiModel;
+  if (isRealtimeModel(model)) return realtimeEndpoint(model, env);
+  return model ? { ...openAiLiveEndpoint(env), model } : openAiLiveEndpoint(env);
 }
 
 export function liveSetupProblem(cfg: LiveConfig): string | null {
@@ -59,7 +62,7 @@ export function liveSetupProblem(cfg: LiveConfig): string | null {
 }
 
 /** The environment follows the save, as for PUT /api/config: loadConfig prefers it over the file. */
-export function saveLiveSettings(cfg: Pick<AppConfig, "live">, { provider, ...patch }: Omit<LiveConfigSection, "provider"> & { provider?: LiveProvider }): void {
+export function saveLiveSettings(cfg: Pick<AppConfig, "live">, { provider, ...patch }: Omit<LiveConfigSection, "provider"> & { provider?: Exclude<LiveProvider, "realtime"> }): void {
   const live = liveSavePatch(cfg.live, provider === "codex" ? { ...patch, useCodex: true }
     : provider ? { ...patch, provider, useCodex: false } : patch);
   saveConfig({ live });
@@ -105,6 +108,7 @@ export function liveSettingsFor(cfg: AppConfig): LiveSettings {
     voice: cfg.live?.voice ?? "",
     ...(cfg.live?.geminiVoice ? { geminiVoice: cfg.live.geminiVoice } : {}),
     ...(cfg.live?.geminiModel ? { geminiModel: cfg.live.geminiModel } : {}),
+    ...(cfg.live?.openaiModel ? { openaiModel: cfg.live.openaiModel } : {}),
     readTypedReplies: cfg.live?.readTypedReplies ?? true,
     idleMinutes: Number.isInteger(minutes) && minutes! >= 1 && minutes! <= 60 ? minutes! : LIVE_IDLE_MINUTES_DEFAULT,
     ...(cfg.live?.standby === true ? { standby: true } : {}),

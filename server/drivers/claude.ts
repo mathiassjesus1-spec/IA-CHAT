@@ -325,6 +325,14 @@ export function hookTokenFile(threadId: string, botId?: string): string {
   return join(DATA_DIR, "hook-tokens", digest, "token");
 }
 
+/** A shared_computer ask's folder and action, for the shield's level of that lent folder. */
+export function sharedFolderAsk(tool: unknown, input: unknown): { sharedFolder?: { folderId?: string; action: string } } {
+  if (tool !== "mcp__agents__shared_computer" || !input || typeof input !== "object") return {};
+  const { folder_id: folderId, action } = input as { folder_id?: unknown; action?: unknown };
+  if (typeof action !== "string") return {};
+  return { sharedFolder: { action, ...(typeof folderId === "string" ? { folderId } : {}) } };
+}
+
 export function permissionSocketPath(threadId: string, botId?: string) {
   // Half the tag digests the full bot+thread key: Windows named pipes share one global namespace
   // and are never unlinked, and 8 chars keeps POSIX paths under the 104-byte sun_path limit.
@@ -1063,6 +1071,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (isolated) own.claudeMdExcludes = [join(homedir(), ".claude", "CLAUDE.md"), join(homedir(), ".claude", "rules", "**")];
       if (hooks) own.hooks = claudeHookSettings(HOOK_HELPER_PATH);
       if (shellOff(turn)) own.permissions = GUEST_CLAUDE_PERMISSIONS;
+      else if (turn.folderPermissions) own.permissions = turn.folderPermissions;
       // Approvals and browser credentials expire at the turn boundary; native background workers and cron jobs must not outlive it.
       env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = env.CLAUDE_CODE_DISABLE_CRON = "1";
       // Never for a guest: --restricted leaves project settings out, and a hook is a command. The MCP output limit comes after, so one the bot set there is kept.
@@ -1171,7 +1180,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
                 tool: ask.tool,
                 summary: askSummary(ask),
                 // The Bash command, for exact-command grants and for the safety floor.
-                ...shellRequest(ask.kind === "permission" && ask.tool === "Bash" ? ask.input.command : undefined, commandCwd), ...(ask.kind === "permission" && readToolPaths(ask.tool, ask.input) ? { reads: readToolPaths(ask.tool, ask.input) } : {}),
+                ...shellRequest(ask.kind === "permission" && ask.tool === "Bash" ? ask.input.command : undefined, commandCwd), ...(ask.kind === "permission" && readToolPaths(ask.tool, ask.input) ? { reads: readToolPaths(ask.tool, ask.input) } : {}), ...(ask.kind === "permission" ? sharedFolderAsk(ask.tool, ask.input) : {}),
                 requiresExplicitApproval: ask.kind === "permission" && ask.tool === "Bash" && ask.input.dangerouslyDisableSandbox === true || undefined,
                 nativeReview,
                 allowSession: ask.kind === "permission" && !(controlsHost && typeof ask.tool === "string" && ask.tool.startsWith("mcp__computer")) ? true : undefined,

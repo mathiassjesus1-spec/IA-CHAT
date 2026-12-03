@@ -262,6 +262,7 @@ export const LIVE_HISTORY_PROVIDER_CAPS: Record<LiveProvider, LiveHistoryCaps> =
   azure: GPT_LIVE_HISTORY_CAPS,
   custom: GPT_LIVE_HISTORY_CAPS,
   codex: GPT_LIVE_HISTORY_CAPS,
+  realtime: GPT_LIVE_HISTORY_CAPS,
   fish: { maxMessages: 100, maxMessageChars: 4_000, maxTotalChars: 20_000 },
   elevenlabs: { maxMessages: 100, maxMessageChars: 4_000, maxTotalChars: 20_000 },
   gemini: { maxMessages: 200, maxMessageChars: 12_000, maxTotalChars: 60_000 },

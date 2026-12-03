@@ -11,7 +11,7 @@ import { SOCKET_PAD } from './socket.ts';
 export const PASS = { body: 0, shell: 1, strand: 2 } as const;
 
 /** MausBot: the values of the `finish` uniform. Matte and metallic draw the body pass alone. */
-export const FINISH = { fluffy: 0, matte: 1, metallic: 2 } as const;
+export const FINISH = { fluffy: 0, matte: 1, metallic: 2, glass: 3 } as const;
 
 /** A number as a GLSL float literal. */
 const float = (n: number) => (Number.isInteger(n) ? `${n}.` : `${n}`);
@@ -61,6 +61,20 @@ vec3 bareSurface(vec3 n, vec3 light, float d) {
     // Shadows keep their hue: darker, not greyer.
     lit = mix(lit * lit, lit, .55 + .45 * wrap);
     return lit * (1. - .22 * socket);
+  }
+  if (finish == ${FINISH.glass}) {
+    // Fork: tinted glass. Deep and saturated where it faces the eye, pale at the rim where light
+    // gathers, with one hard highlight and a soft glow low inside as if light pooled there.
+    float facing = clamp(n.z, 0., 1.);
+    float rim = pow(1. - facing, 2.2);
+    float pool = smoothstep(-.2, .9, n.y) * facing;
+    vec3 deep = color * color * 1.15;
+    vec3 glass = mix(deep, color, .35 + .45 * clamp(lambert, 0., 1.));
+    glass += color * .34 * pool;
+    glass = mix(glass, mix(color, vec3(1.), .78), .72 * rim);
+    vec3 halfway = normalize(light + vec3(0., 0., 1.));
+    glass += vec3(1.) * (.95 * pow(clamp(dot(n, halfway), 0., 1.), 90.) + .16 * pow(clamp(dot(n, halfway), 0., 1.), 10.));
+    return glass * (1. - .26 * socket);
   }
   // Polished metal: the body color tints everything it reflects. The surroundings are looked up
   // by the normal, not the mirrored view: a flat front face would otherwise swing from sky to

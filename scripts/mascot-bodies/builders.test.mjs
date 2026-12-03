@@ -5,6 +5,8 @@ import { BODY_DEFS, BODY_IDS } from "./builders.ts";
 const EXPECTED_IDS = [
   "cursor", "blob", "circle", "squircle", "capsule",
   "drop", "shield", "hexagon", "diamond", "star",
+  "kitten", "bear", "bunny", "fox", "drip", "cloud", "pillow", "pebble", "mound",
+  "pill", "peak", "phantom", "bean", "honeycomb", "heart", "pear", "ears",
 ];
 
 describe("body builders", () => {

@@ -45,6 +45,9 @@ function serverHears(capabilities: DesktopCapabilities, config: ConfigStatus | n
  * Fish Audio or ElevenLabs), or the desktop app's helper. */
 export function speechBridge(config: ConfigStatus | null | undefined): SpeechBridge | Window["ogb"] {
   const capabilities = desktopCapabilitiesNow();
+  // The server's own Whisper is free and needs nothing on this device, so even the desktop app records and sends it.
+  if (config?.tts?.serverWhisper) return fishSpeech;
+  if (!capabilities.dictation.available && openaiHears(config)) return fishSpeech;
   if (capabilities.dictation.available && scribeChosen(config)) return fishSpeech;
   if (capabilities.dictation.available && deepseekHears(config)) return deepseekSpeech;
   return pageRecords(capabilities, config) ? fishSpeech : globalThis.window?.ogb;
@@ -72,6 +75,20 @@ export function fishListeningReady(config: ConfigStatus | null | undefined): boo
 export function missingListenKey(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): "fish" | "deepseek" | null {
   if (!serverHears(capabilities, config) || fishListeningReady(config)) return null;
   return deepseekHears(config) ? "deepseek" : "fish";
+}
+
+/** The server hears a recorded clip with no other listening key: through its own installed Whisper, or through OpenAI
+ * transcription once an OpenAI key is saved (the models key or the Live calls key). */
+export function openaiHears(config: ConfigStatus | null | undefined): boolean {
+  if (config?.tts?.serverWhisper) return true;
+  return savedState(keyEntry("openai"), config).configured || savedState(keyEntry("liveKey"), config).configured;
+}
+
+/** The composer's mic: wherever speech is heard as before, and also in a page with no desktop helper (a phone, a browser,
+ * the desktop app on another server) once an OpenAI key is saved: the page records and OpenAI transcribes. Calls keep
+ * `listensHere`, so their modes do not change. */
+export function composerHears(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): boolean {
+  return Boolean(config?.tts?.serverWhisper) || listensHere(capabilities, config) || (!capabilities.dictation.available && openaiHears(config));
 }
 
 /** Whether speech can be heard here: the engine is there and, through the server, so is a saved key. */

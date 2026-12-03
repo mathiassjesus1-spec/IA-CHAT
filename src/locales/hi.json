@@ -3773,6 +3773,8 @@
   "settings.universalPins.subtitle": "हर समूह के पिन किए बॉट्स को साइडबार के ऊपर रखें, समूह के मुखिया समेत। बाकी सूची स्क्रॉल होने पर भी वे वहीं रहते हैं।",
   "settings.universalPins.title": "सार्वभौमिक पिन",
   "settings.userBubbles.aria": "मेरे संदेशों को बॉट के रंग में रंगें",
+  "settings.uiSounds.title": "इंटरफ़ेस की आवाज़ें",
+  "settings.uiSounds.subtitle": "भेजने पर, बॉट के पूरा करने पर और जब किसी को आपकी ज़रूरत हो, एक छोटी आवाज़।",
   "settings.userBubbles.simpleTitle": "मेरे संदेशों के लिए बॉट का रंग इस्तेमाल करें",
   "settings.userBubbles.subtitle": "एक-से-एक चैट में आपके संदेश उस बॉट के रंग के ग्रेडिएंट से भरे होते हैं। रूम्स में तटस्थ बबल रहता है।",
   "settings.welcome.appTour": "ऐप टूर फिर से चलाएँ",

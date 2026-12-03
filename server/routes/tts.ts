@@ -6,6 +6,9 @@ import { redactSecretsInText } from "../redact.ts";
 import * as elevenlabs from "../tts/elevenlabs.ts";
 import * as deepseek from "../tts/deepseek.ts";
 import * as fish from "../tts/fish.ts";
+import * as openaiHearing from "../tts/openai-transcribe.ts";
+import * as localHearing from "../tts/local-whisper.ts";
+import { liveCallKey } from "../live-settings.ts";
 import { voiceFailure } from "../tts/errors.ts";
 import * as tts from "../tts/index.ts";
 import { toUtterances, VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts";
@@ -100,11 +103,17 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       const key = deepseekKey === null && !scribeChosen ? cfg.tts?.fishKey : undefined;
       const own = key || deepseekKey !== null ? null : ownEleven;
       const eleven = own?.included ? null : own;
+      // First, unless ElevenLabs or DeepSeek was chosen: the Whisper installed on this server, free and with no key.
+      const local = deepseekKey === null && !scribeChosen ? localHearing.localWhisper() : null;
       if (deepseekKey === "") {
         req.resume();
         return json(res, 409, userError("serverError.voice.deepseekKeyRequired"));
       }
-      if (deepseekKey === null && !key && !eleven) {
+      // Last: the person's own OpenAI key (the models key, or the Live calls key when calls go to OpenAI).
+      const liveOpenai = cfg.live?.provider === undefined || cfg.live?.provider === "openai" ? liveCallKey(cfg) : null;
+      const openaiKey = deepseekKey === null && !local && !key && !eleven
+        ? (cfg.openai?.key?.trim() || (liveOpenai && (liveOpenai.source === "live" || liveOpenai.source === "openai") ? liveOpenai.key : "")) : "";
+      if (deepseekKey === null && !local && !key && !eleven && !openaiKey) {
         req.resume();
         return json(res, 409, userError("serverError.voice.fishKeyRequired"));
       }
@@ -132,7 +141,8 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       try {
         const text = deepseekKey
           ? await deepseek.transcribe(audio, deepseekKey, controller.signal)
-          : key ? await fish.transcribe(audio, mime, key) : await elevenlabs.transcribe(audio, mime, eleven!.token, eleven!.api, scribeChosen ? cfg.tts?.hearLanguage : undefined);
+          : local ? await localHearing.transcribe(audio, local, controller.signal)
+          : key ? await fish.transcribe(audio, mime, key) : openaiKey ? await openaiHearing.transcribe(audio, mime, openaiKey, controller.signal) : await elevenlabs.transcribe(audio, mime, eleven!.token, eleven!.api, scribeChosen ? cfg.tts?.hearLanguage : undefined);
         if (controller.signal.aborted) return;
         return json(res, 200, { text });
       } catch (e) {

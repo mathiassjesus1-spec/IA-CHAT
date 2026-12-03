@@ -27,6 +27,7 @@ import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSi
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
 import type { TurnDigest } from "../../shared/digest";
+import { notificationSound, playUiSound } from "@/lib/ui-sounds";
 import type { ToolScope } from "../../shared/tool-scope";
 import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-events";
 import type { MausColor, MausMotion } from "@/lib/mascot";
@@ -2335,6 +2336,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return sendArrived(panel?.kind === "bot" && panel.ownerId === action.botId && panel.threadId === threadId
               ? panel.messages : stateRef.current.bots.find((bot) => bot.id === action.botId && bot.threadId === threadId)?.messages, sendId);
           };
+          playUiSound("send");
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)
             .then(() => sendReconciled(() => api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
@@ -2573,6 +2575,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return sendArrived(panel?.kind === "group" && panel.ownerId === action.groupId && panel.threadId === threadId
               ? panel.messages : stateRef.current.groups.find((group) => group.id === action.groupId && group.threadId === threadId)?.messages, sendId);
           };
+          playUiSound("send");
           void waitForExecutionSettings(executionBotsBeforeAction)
             .then(() => sendReconciled(() => api(`/api/groups/${action.groupId}/messages`, {
               method: "POST",
@@ -3078,6 +3081,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         }
         case "notify":
+          playUiSound(notificationSound(frame.notification.kind));
           // The wrapped dispatch: only it PATCHes unread:false back to the server.
           showNotification(
             frame.notification,

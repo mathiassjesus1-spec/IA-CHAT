@@ -1,13 +1,19 @@
 // The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { LiveFishRelayCommand, LiveFishRelayEvent, LiveProvider, LiveSettings } from "../../shared/wire.ts";
 import { GEMINI_LIVE_VOICE_OPTIONS, liveHistoryLimitError, parseGeminiLiveModel } from "../../shared/live-call.ts";
 import { azureLiveDeployment, azureOpenAiRoot, customLiveApiBase, customLiveModel, LiveSessionError, MAX_SDP_BYTES } from "../live-call.ts";
-import { LIVE_STANDBY_IDLE_SECONDS_MAX, LIVE_STANDBY_IDLE_SECONDS_MIN } from "../live-config.ts";
+import { LIVE_STANDBY_IDLE_SECONDS_MAX, LIVE_STANDBY_IDLE_SECONDS_MIN, OPENAI_CALL_MODELS } from "../live-config.ts";
 import { LiveCallBusyError, type LiveCallController } from "../live-call-controller.ts";
 import { LIVE_CODEX_REFUSAL } from "../live-access.ts";
 import { RELAY_POLL_MS } from "../live-fish.ts";
+import { ChatOnError, type ChatOn } from "../chat-on.ts";
+import { WakeClaims } from "../wake-claim.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
@@ -16,10 +22,27 @@ export interface LiveRouteDeps {
   deviceRevoked?: (device: string) => void;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
   settings(): LiveSettings;
-  saveSettings(patch: { provider?: LiveProvider; azureEndpoint?: string; azureDeployment?: string; customEndpoint?: string; customModel?: string; voice?: string; geminiVoice?: string; geminiModel?: string; readTypedReplies?: boolean; idleMinutes?: number; standby?: boolean; standbyIdleSeconds?: number; historyMessages?: number; historyMessageChars?: number; historyTotalChars?: number }): Promise<LiveSettings>;
+  saveSettings(patch: { provider?: Exclude<LiveProvider, "realtime">; azureEndpoint?: string; azureDeployment?: string; customEndpoint?: string; customModel?: string; voice?: string; geminiVoice?: string; geminiModel?: string; openaiModel?: (typeof OPENAI_CALL_MODELS)[number]; readTypedReplies?: boolean; idleMinutes?: number; standby?: boolean; standbyIdleSeconds?: number; historyMessages?: number; historyMessageChars?: number; historyTotalChars?: number }): Promise<LiveSettings>;
   /** A running relayed (Fish Audio, Gemini or ElevenLabs) call's relay, only for the token its start answered with. */
   fishRelay(sessionId: string, token: string): { receive(events: LiveFishRelayEvent[], from?: number): void; poll(waitMs: number): Promise<{ commands: LiveFishRelayCommand[]; closed: boolean }> } | null;
+  /** The Chat on voice, one for all the bots (server/chat-on.ts). */
+  chatOn?: Pick<ChatOn, "start" | "end" | "state">;
+  /** The Vosk model the PC's "name + on" wake loads (installed by deploy/hostinger/instalar.sh); null when absent. */
+  wakeModel?: () => string | null;
 }
+
+/** ~/.local/share/vosk/vosk-model-small-pt-0.3.tar.gz, or OMB_VOSK_MODEL. */
+export function voskModelPath(env: NodeJS.ProcessEnv = process.env, exists: (path: string) => boolean = existsSync): string | null {
+  const path = env.OMB_VOSK_MODEL?.trim() || join(env.HOME || homedir(), ".local", "share", "vosk", "vosk-model-small-pt-0.3.tar.gz");
+  return exists(path) ? path : null;
+}
+
+const chatOnStartBody = z.object({
+  sdp: z.string().min(1).refine((sdp) => Buffer.byteLength(sdp) <= MAX_SDP_BYTES),
+  device: z.string().regex(/^[\w-]{1,80}$/).optional(),
+}).strict();
+const chatOnEndBody = z.object({ pause: z.boolean() }).strict();
+const wakeClaimBody = z.object({ device: z.string().regex(/^[\w-]{1,80}$/), score: z.number().finite().min(0).max(10_000) }).strict();
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
 const sessionBody = z.object({
@@ -62,6 +85,8 @@ const settingsBody = z.object({
   geminiVoice: z.string().trim().refine((name) => name === "" || GEMINI_LIVE_VOICE_OPTIONS.some((option) => option.id === name)).optional(),
   // "" goes back to the default model.
   geminiModel: z.string().trim().max(80).transform((name) => name.replace(/^models\//, "")).refine((name) => name === "" || parseGeminiLiveModel(name) !== undefined).optional(),
+  // The model of OpenAI calls: GPT-Live or a Realtime model.
+  openaiModel: z.enum(OPENAI_CALL_MODELS).optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
   standby: z.boolean().optional(),
@@ -89,8 +114,46 @@ async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]):
 }
 
 export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
+  const wakeClaims = new WakeClaims();
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/live/")) return PASS;
+
+    if (method === "POST" && path === "/api/live/wake-claim") {
+      const parsed = wakeClaimBody.safeParse(await bodyOf(req, readBody));
+      if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+      return json(res, 200, { win: await wakeClaims.claim(parsed.data.device, parsed.data.score) });
+    }
+    if (method === "GET" && path === "/api/live/wake-model") {
+      const file = (deps.wakeModel ?? voskModelPath)();
+      if (!file) return json(res, 404, { error: "The voice wake model is not installed on the server. Run the server update." });
+      res.writeHead(200, { "content-type": "application/gzip", "content-length": String(statSync(file).size), "cache-control": "private, max-age=86400" });
+      await pipeline(createReadStream(file), res).catch(() => {});
+      return;
+    }
+
+    if (path.startsWith("/api/live/chat-on")) {
+      const chatOn = deps.chatOn;
+      if (!chatOn) return json(res, 404, { error: "Chat on is not available here." });
+      if (method === "GET" && path === "/api/live/chat-on") return json(res, 200, { state: chatOn.state() });
+      if (method === "POST" && path === "/api/live/chat-on/session") {
+        const parsed = chatOnStartBody.safeParse(await bodyOf(req, readBody));
+        if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+        try {
+          return json(res, 201, await chatOn.start({ auth, sdp: parsed.data.sdp, ...(parsed.data.device ? { device: parsed.data.device } : {}) }));
+        } catch (error) {
+          if (error instanceof ChatOnError || error instanceof LiveSessionError) {
+            return json(res, error.status, error.status === 409 ? { error: error.message, needsKey: true } : { error: error.message });
+          }
+          throw error;
+        }
+      }
+      if (method === "POST" && path === "/api/live/chat-on/end") {
+        const parsed = chatOnEndBody.safeParse(await bodyOf(req, readBody));
+        if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+        return json(res, 200, { state: await chatOn.end(parsed.data.pause) });
+      }
+      return PASS;
+    }
 
     if (method === "POST" && path === "/api/live/session") {
       const parsed = sessionBody.safeParse(await bodyOf(req, readBody));

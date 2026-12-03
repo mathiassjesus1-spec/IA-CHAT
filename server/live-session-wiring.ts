@@ -9,6 +9,7 @@ import type { LiveConfig } from "./live-config.ts";
 import { createFishLiveSession, endFishLiveSession, fishKeyPrint, FishRelays, fishSpeakingLanguage, setFishAgentLanguage, setUpFishAgent } from "./live-fish.ts";
 import { createElevenLabsLiveSession, setUpElevenLabsAgent } from "./live-elevenlabs.ts";
 import { createGeminiLiveSession } from "./live-gemini.ts";
+import { createRealtimeLiveSession, hangUpRealtimeCall, RealtimeSideband, realtimeSidebandUrl } from "./live-realtime.ts";
 import type { LiveRouteDeps } from "./routes/live.ts";
 
 export interface LiveSessionWiringInput {
@@ -126,6 +127,9 @@ export function liveSessionWiring(input: LiveSessionWiringInput): {
           const { token } = relays.open(session.session_id, async () => undefined);
           return { sessionId: session.session_id, elevenlabs: { type: "elevenlabs", session, relayToken: token } };
         }
+        if (endpoint.provider === "realtime") {
+          return createRealtimeLiveSession({ key, endpoint, sdp, voice, bot: input.bot(botId), history: input.history(threadId), cloudHome: input.cloudHome, language: input.language?.(), historyLimits, fetchImpl });
+        }
         if (endpoint.provider !== "fish") {
           return createLiveSession({ key, endpoint, sdp, voice, standby, standbyIdleSeconds, bot: input.bot(botId), history: input.history(threadId), cloudHome: input.cloudHome, historyLimits, fetchImpl });
         }
@@ -133,8 +137,14 @@ export function liveSessionWiring(input: LiveSessionWiringInput): {
         const { token } = relays.open(session.session_id, () => endFishLiveSession(session.session_id, key, agent, fetchImpl));
         return { sessionId: session.session_id, fish: { type: "fish", session, relayToken: token } };
       },
-      openSocket: (url, key, endpoint) => relayed(endpoint) ? relays.socket(url) : openLiveSocket(url, key, endpoint),
-      attachUrl: (sessionId, endpoint) => relayed(endpoint) ? sessionId : liveAttachUrl(sessionId, endpoint),
+      openSocket: (url, key, endpoint) => {
+        if (relayed(endpoint)) return relays.socket(url);
+        if (endpoint.provider !== "realtime") return openLiveSocket(url, key, endpoint);
+        // The Realtime control socket, read as GPT-Live's sideband. Ending the call also hangs it up on OpenAI.
+        const callId = new URL(url).searchParams.get("call_id") ?? "";
+        return new RealtimeSideband(openLiveSocket(url, key, endpoint), { model: endpoint.model, env, hangUp: () => hangUpRealtimeCall(callId, key, endpoint, fetchImpl) });
+      },
+      attachUrl: (sessionId, endpoint) => relayed(endpoint) ? sessionId : endpoint.provider === "realtime" ? realtimeSidebandUrl(sessionId, endpoint) : liveAttachUrl(sessionId, endpoint),
     },
   };
 }

@@ -45,7 +45,6 @@ import { takePointedChips } from "@/lib/pointed-chips";
 import { openPageFor } from "@/lib/open-page";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { ComposerAdvancedTools } from "./ComposerAdvancedTools";
-import { approvalModeFor } from "../../shared/approval-mode";
 import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import {
@@ -73,10 +72,11 @@ import { composerForkOwner, composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SI
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { CallButton } from "./CallView";
 import { GroupCallButton } from "./GroupCallView";
-import { ApprovalChip, ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
+import { ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
 import { PlaceMark } from "./PlaceChip";
 import type { Place } from "@/lib/place";
 import { PhonePlus } from "./PhonePlus";
+import { PermissionShield, usePermissionPlaces } from "./PermissionShield";
 import { useThreadApproval } from "./thread-approval";
 import { useTallPill } from "./composer-wrap";
 import { ComposerReplyStrip } from "./ReplyQuote";
@@ -237,7 +237,8 @@ export function Composer({
   const composerLayout = useComposerLayout(), { recording, ready: micReady, speechError, dismissSpeechError, toggle: toggleMic, stop: stopDictation } = useComposerDictation({ draftId, text, onText: editText });
   const fork = useComposerFork({ ownerId: forkOwnerId, kind: group ? "group" : "bot", threadId,
     branchLeafId: group ? undefined : bot?.activeLeafId ?? undefined, draftId, text, editText, stopDictation });
-  const micShown = !locked && !busy && micReady;
+  // He can dictate the next message while the bot works: it goes as a follow-up, like typed text.
+  const micShown = !locked && micReady;
   const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null); const composerFocus = useComposerFocusHandlers(threadId);
   const tall = useTallPill(shellRef, simpleDock);
@@ -507,7 +508,8 @@ export function Composer({
   const modeBot = group ? undefined : bot;
   const pinPlace = (surface: Place | null) => modeBot && dispatch({ type: "updateTask", botId: modeBot.id, threadId: modeBot.threadId, patch: { surface } });
   const place = modeBot && !remoteClient && advanced ? { bot: modeBot, task: composerTask, disabled: Boolean(modeBot.busy), onPin: pinPlace } : undefined;
-  const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
+  const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot, { everywhere: true });
+  const { places: shieldPlaces, dialogs: shieldDialogs } = usePermissionPlaces();
   const uploadImage = useCallback((file: File) => (placed ? Promise.resolve(null) : uploadDraftImage(draftId, file)), [draftId, placed]);
   const pickFiles = async (picked: FileList | readonly File[] | null) => {
     if (!picked?.length) return; if (placed) return filesThere();
@@ -788,21 +790,11 @@ export function Composer({
             className={cn("pointer-events-none absolute -left-4 -right-4 bg-app", singleRow && !advanced ? "top-0" : "top-1/2", simpleDock ? "-bottom-4" : "-bottom-3")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, multiline ? "rounded-[18px]" : "rounded-[22px]") : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
-        {singleRow && !locked && (
-          <div className="flex shrink-0 items-center">
-            <PhonePlus
-              onAttach={() => fileInput.current?.click()}
-              goal={goal}
-              teach={canLearn ? teachTask : undefined}
-              approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }}
-              callBotId={bot && !group ? bot.id : undefined}
-              place={place}
-            />
-          </div>
-        )}
-        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] px-3 py-1.5", ELEVATED_FLOAT) : "contents"}>
+        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[24px] pb-1.5 pt-2", locked ? "px-3" : "pl-1.5 pr-1.5", ELEVATED_FLOAT) : "contents"}>
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
-        <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : "gap-1")}>
+        {/* The phone too keeps the field on its own full line, above the + and the buttons (his ask): squeezed between
+            them it held two words a line and hid where he typed. */}
+        <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : singleRow ? "flex-wrap gap-x-1 gap-y-0.5" : "gap-1")}>
           <input
             ref={fileInput}
             type="file"
@@ -819,12 +811,15 @@ export function Composer({
               <ComposerPlusMenu onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} />
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal?.on && <GoalToggle {...goal} />}
-              {approvalChoice && profile && bot && approvalModeFor(bot) !== approvalModeFor(profile) && <ApprovalChip choice={approvalChoice} />}
+              {approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />}
               {modeBot && <PlaceMark bot={modeBot} task={composerTask} />}
             </div>
           )}
+          {/* The phone's + sits inside the message pill, a little smaller, so the row reads as one bar. */}
+          {singleRow && !locked && <div className="flex shrink-0 items-center self-end"><PhonePlus quiet="bold" onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined}
+            approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }} callBotId={bot && !group ? bot.id : undefined} place={place} />{approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />}</div>}
           <MentionTextarea
-          wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
+          wrapperClassName={stacked ? "basis-full" : singleRow ? "order-first basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
           inputRef={inputRef} {...composerFocus}
           peers={[...(group ? [...(members ?? []), ...(group.dm ? [] : departmentChoices(members ?? []))] : bots.filter((member) => member.id !== bot?.id)), ...teammates.peers]}
           everyone={Boolean(group && !group.dm)}
@@ -923,7 +918,7 @@ export function Composer({
           disabled={blocking || locked}
           aria-busy={bot?.awaitingThreadSnapshot || undefined} aria-describedby={suggestion.text ? SUGGESTION_HINT_ID : undefined}
           placeholder={suggestion.text ?? composerPlaceholder({
-            simple: !advanced, approval: blocking, attaching: attachmentPending, listening: recording,
+            simple: !advanced, phone: singleRow, approval: blocking, attaching: attachmentPending, listening: recording,
             replying: Boolean(replyTo), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
             jevOn: jevRoomRoutingOn(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
             setupHint: group ? null : setupRequestPlaceholder(bot, threadId), startsThread: Boolean(onSendGroup),
@@ -931,7 +926,7 @@ export function Composer({
           aria-label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
             className={cn(
               "block max-h-[9rem] w-full resize-none overflow-y-auto bg-transparent placeholder:text-ink-tertiary focus:outline-none",
-              !simpleDock && cn(stacked ? "px-2" : "px-1", "text-[15px]"),
+              !simpleDock && cn(stacked || singleRow ? "px-2" : "px-1", "text-[15px]"),
               simpleDock ? "min-h-7 px-0.5 py-1 text-[14px] leading-5" : "min-h-6 py-1 leading-6",
             )}
           />
@@ -939,9 +934,9 @@ export function Composer({
             <ComposerAdvancedTools profile={profile} bot={modeBot} task={composerTask} locked={locked} remoteClient={remoteClient}
               onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} approval={approvalChoice}
               callBotId={callShown && bot && !group && !placed ? bot.id : undefined}
-              onPin={pinPlace} />
+              onPin={pinPlace} shield={approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />} />
           )}
-          <div data-composer-actions style={composerOrderStyle(composerLayout.order)} className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", stacked && "ms-auto")}>
+          <div data-composer-actions style={composerOrderStyle(composerLayout.order)} className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", (stacked || singleRow) && "ms-auto")}>
           {(simpleDock ? stoppable : busy && mayStop) && !locked && (
           <button
             onClick={() => { tapHaptic(); interruptTurn(); }} data-composer-end="stop"
@@ -991,6 +986,7 @@ export function Composer({
       </div>
       <div className="pointer-events-auto">
       {approvalDialogs}
+      {shieldDialogs}
       </div>
       {threadCommandDialog}
     </div>

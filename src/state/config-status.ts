@@ -118,6 +118,8 @@ export interface ConfigStatus {
     hearWith?: "elevenlabs";
     /** The language the person speaks to Scribe (ISO 639 code); absent lets Scribe detect it. */
     hearLanguage?: string;
+    /** This server has its own Whisper installed: it hears recorded clips for free, with no key. Absent: not installed. */
+    serverWhisper?: true;
     /** Fish Audio speech model; present only while Fish is the provider. */
     fishModel?: FishTtsModel;
     fishSynthesis?: FishSynthesis;

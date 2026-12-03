@@ -55,7 +55,9 @@ where they belong instead of adding new places.
 - **Settings for one bot live in its bot panel.** App-wide settings live in
   Settings. Don't add a second home for the same setting.
 - **No new settings.** No new global settings, toggles or hidden flags. Make
-  the behaviour automatic with a good default. An optional field on something
+  the behaviour automatic with a good default. (This fork adds one switch,
+  Appearance → Interface sounds: sound is the one thing a person must be able
+  to silence in the place they'd look for it.) An optional field on something
   the person sets up is fine. One exception: **Settings → Features**, a short
   list of plain on/off switches for whole features some people don't want
   (Skill Burger, thread tabs, room feed). It's there so
@@ -67,7 +69,8 @@ where they belong instead of adding new places.
   the default, or one ring) has a row in Appearance in Advanced mode; the order of
   the composer's end buttons has no row. Both default to what the app drew before.
 - **No new asks.** No new permission asks, approval cards, confirm dialogs,
-  nags or waits that interrupt the person, and no default below Full access.
+  nags or waits that interrupt the person. This fork's default level is Ask
+  (upstream: Full access), the owner's call for a server that runs tools.
   A bot gets on with the work; a change that needs undoing gets **Undo**.
 - **Bots set themselves up.** A new bot asks its questions in chat
   (`/setup`). Don't add form fields for things the bot can learn by asking.

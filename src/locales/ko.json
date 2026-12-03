@@ -1596,6 +1596,8 @@
   "settings.userBubbles.title": "내 메시지에 색 입히기",
   "settings.userBubbles.subtitle": "일대일 채팅에서 내 메시지를 그 봇 색상의 그라데이션으로 채워요. 대화방은 중립 말풍선을 유지해요.",
   "settings.userBubbles.aria": "내 메시지에 봇 색상 입히기",
+  "settings.uiSounds.title": "인터페이스 소리",
+  "settings.uiSounds.subtitle": "보낼 때, 봇이 끝냈을 때, 봇이 나를 필요로 할 때 짧은 소리가 납니다.",
   "settings.advancedMode.title": "고급 모드",
   "settings.advancedSetting": "고급 설정",
   "settings.advancedMode.subtitle": "이 기기에서 모든 기술적 컨트롤을 보여 줘요: 사용량과 토큰, 인스펙터, 그 밖의 개발자용 도구. 끄면 앱이 더 단순해져요. 어느 쪽이든 삭제되는 것은 없어요.",

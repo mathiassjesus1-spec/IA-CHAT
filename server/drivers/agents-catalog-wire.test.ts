@@ -1,6 +1,6 @@
 // Pins the agents proxy's tools/list wire byte for byte, from source and from the bundle, and budgets its
 // size: every engine converts this JSON for its provider, and it rides every turn. To change a tool on
-// purpose, run with UPDATE_AGENTS_CATALOG_GOLDENS=1, review the golden diff, and move BUDGET_BASELINE by hand.
+// purpose, run with UPDATE_AGENTS_CATALOG_GOLDENS=1, review the golden diff, and move BUDGET_BASELINE by hand. (2026-12-03: + the github tool, ~1.4 KB.)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -102,8 +102,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "shared+voice": 67010,
   "skills": 66053,
   "skills+voice": 66834,
-  "skills+shared": 68318,
-  "skills+shared+voice": 69099,
+  "skills+shared": 69776,
+  "skills+shared+voice": 70557,
   "non-chief": 55416,
   "voice+non-chief": 56197,
   "shared+non-chief": 57681,
@@ -112,11 +112,11 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+voice+non-chief": 58620,
   "skills+shared+non-chief": 60104,
   "skills+shared+voice+non-chief": 60885,
-  "skills+shared+voice+cloud-home": 68855,
+  "skills+shared+voice+cloud-home": 70313,
   "skills+shared+voice+non-chief+cloud-home": 60641,
   "default+legacy-switches": 63964,
   "default+mausbot": 64615,
-  "skills+shared+voice+mausbot": 69750,
+  "skills+shared+voice+mausbot": 71208,
   "skills+shared+voice+x": 72938,
   "skills+shared+voice+x+team": 72938,
   "default+no-computer-pick": 62752,
@@ -235,6 +235,8 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.OMB_MAUSBOT === "1" && MAUSBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.OMB_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
         if (profile.env.OMB_TEAM_BOARD === "1" && BOARD_TOOLS.includes(tool.name)) continue;
+        // The full golden is a Team Cloud's list, which leaves github out (each member has their own GitHub there).
+        if (tool.name === "github") continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
     }
@@ -294,7 +296,8 @@ describe("agents proxy tools/list golden", () => {
   it("mounts the three board tools where the harness says (every Team Cloud bot), in a chat and in a room, and adds nothing else", () => {
     const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
     expect(names(wires["skills+shared+voice+x+team+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["skills+shared+voice+x+team"]!));
-    expect(names(wires["default+room+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["default+room"]!));
+    // A board is a Team Cloud's, where github is left out.
+    expect(names(wires["default+room+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["default+room"]!).filter((tool) => tool !== "github"));
     for (const [name, profile] of Object.entries(PROFILES)) {
       for (const tool of BOARD_TOOLS) expect(names(wires[name]!).includes(tool), `${name}: ${tool}`).toBe(profile.env.OMB_TEAM_BOARD === "1");
     }

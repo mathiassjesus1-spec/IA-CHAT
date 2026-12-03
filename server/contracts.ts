@@ -138,6 +138,9 @@ export interface SendTurnInput {
   approvalModeNow?: () => ApprovalMode;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
+  /** The composer shield's folder levels as engine rules (server/folder-levels.ts): this server's folders a bot reads and
+   * changes freely or never sees, and the person's lent PC tool that asks first. Never sent to a confined turn. */
+  folderPermissions?: { allow: string[]; deny: string[]; ask: string[]; additionalDirectories: string[] };
   /** A guest turn: no shell or command execution, no reads outside its folder. Sent only to drivers whose guestTurns is "confined". */
   guestConfined?: boolean;
   /** Work from the person's other place while it may not run commands here (server/bot-link/far-side.ts): no shell,

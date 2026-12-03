@@ -19,6 +19,38 @@
       }
     },
     {
+      "name": "github",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create_repo",
+              "merge_pull_request",
+              "list_repos"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
       "name": "list_room_targets",
       "inputSchema": {
         "type": "object",

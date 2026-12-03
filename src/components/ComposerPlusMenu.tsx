@@ -48,7 +48,7 @@ const check = <Check size={15} className="shrink-0 text-accent" aria-hidden="tru
 
 /** The thread's approval level, the same choices the Advanced composer's shield offers: the level shown and its menu.
  * Simple mode names the levels as the bot panel does. */
-function approvalMenu(choice: ApprovalChoice, simple: boolean) {
+export function approvalMenu(choice: ApprovalChoice, simple: boolean) {
   const trusted = choice.trustedModesAvailable ?? true;
   const mode = shownApprovalMode(choice.driverKind, approvalModeFor({ approvalMode: choice.approvalMode, autoApprove: choice.autoApprove }));
   const all = approvalModeOptions();
@@ -141,8 +141,8 @@ export function ComposerPlusMenu({ onAttach, goal, teach, approval, callBotId, e
   extraItems?: SidebarMenuItem[];
   /** The phone dock: a round button of its own beside the field, not a small chip inside it. */
   circle?: boolean;
-  /** Advanced mode's footer: a bare + that opens the full menu, submenus included. */
-  quiet?: boolean;
+  /** Advanced mode's footer: a bare + that opens the full menu, submenus included. "bold" is the phone's + inside the message pill: larger and in full ink. */
+  quiet?: boolean | "bold";
   goal?: { on: boolean; onToggle: () => void; solo?: boolean };
   approval?: { name: string; choice: ApprovalChoice };
   /** The bot whose call button the call mode starts, as that button's own mode menu did. */
@@ -194,11 +194,11 @@ export function ComposerPlusMenu({ onAttach, goal, teach, approval, callBotId, e
     <span
       data-composer-plus
       className={cn(
-        "flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-control hover:text-ink",
-        open && "bg-control text-ink",
+        "flex items-center justify-center rounded-full transition-colors hover:bg-control hover:text-ink",
+        quiet === "bold" ? "size-9 text-ink" : "size-8 text-ink-secondary", open && "bg-control text-ink",
       )}
     >
-      <Plus size={16} aria-hidden="true" />
+      <Plus size={quiet === "bold" ? 22 : 16} strokeWidth={quiet === "bold" ? 2.25 : 2} aria-hidden="true" />
     </span>
   ) : circle ? (
     <span

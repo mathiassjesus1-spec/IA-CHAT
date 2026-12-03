@@ -43,5 +43,15 @@ export function syncBrowserChrome(doc: Document = document): void {
     return;
   }
   // A real head appends any Node; the narrow type is what the tests can fake.
-  applyThemeColor(surface, doc as unknown as ThemeColorDocument);
+  if (applyThemeColor(surface, doc as unknown as ThemeColorDocument)) tellPhoneApp(surface.trim());
+}
+
+/** The Android app (mobile/android) paints the strips by the clock and under the page in the same ground. */
+function tellPhoneApp(surface: string): void {
+  const bridge = (globalThis as { IaChatNativo?: { cor?: (color: string) => void } }).IaChatNativo;
+  if (!bridge || typeof bridge.cor !== "function") return;
+  try {
+    // Called on the bridge itself: a Java bridge method refuses to run detached from its object.
+    bridge.cor(surface);
+  } catch {}
 }

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:">
+<title>Ilha</title>
+<style>
+/* The PC island, ChatGroup's way: a small black pill at the top of the chosen monitor, with the bot's own face, its short
+   name and one word for the state. The mouse over it opens the rest: what it does, the time and the buttons. */
+:root{--verde:#31cf76;--verde-suave:rgba(49,207,118,.14);--aviso:#ff9412;--aviso-suave:rgba(255,148,18,.18);--azul:#42a0ff;--azul-suave:rgba(0,124,247,.18);--mudo:#979797;--curva:cubic-bezier(.22,1,.36,1)}
+html,body{margin:0;background:transparent;overflow:hidden;font:500 12px/16px "Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
+.ilha{position:absolute;top:6px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:32px;min-width:188px;box-sizing:border-box;padding:0 6px 0 6px;border-radius:999px;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 10px 28px -12px rgba(0,0,0,.85);white-space:nowrap;transition:opacity .2s ease,transform .3s var(--curva),height .32s var(--curva),padding .32s var(--curva)}
+.ilha[hidden]{display:flex;opacity:0;transform:translate(-50%,-8px) scale(.96);pointer-events:none}
+.ilha.aberta{height:38px;padding:0 6px 0 7px}
+.bicho,.rosto{width:22px;height:22px;flex:none;transform-origin:50% 100%;transition:width .32s var(--curva),height .32s var(--curva)}
+.rosto{border-radius:50%;object-fit:contain}
+.aberta .bicho,.aberta .rosto{width:28px;height:28px}
+.rosto[hidden],.bicho[hidden]{display:none}
+.trabalhando .rosto,.trabalhando .bicho{animation:pula 1.2s var(--curva) infinite}
+.falando .rosto{animation:fala .5s ease-in-out infinite alternate}
+@keyframes fala{to{transform:scale(1.08)}}
+@keyframes pula{0%,100%{transform:translateY(0)}40%{transform:translateY(-2px)}}
+.olho{transform-box:fill-box;transform-origin:center;animation:pisca 4s infinite}
+@keyframes pisca{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.15)}}
+.boca{opacity:0;transition:opacity .12s}
+.falando .boca{opacity:1}
+/* Several bots, ChatGroup's stack: who works jumps, one after another. */
+.bichos{display:flex;align-items:center;flex:none}
+.bichos[hidden]{display:none}
+.bichos img{width:22px;height:22px;border-radius:50%;object-fit:contain;background:#16161a;box-shadow:0 0 0 1.5px #000;transform-origin:50% 100%;transition:width .32s var(--curva),height .32s var(--curva)}
+.aberta .bichos img{width:28px;height:28px}
+.bichos img+img{margin-left:-6px}
+.bichos img.trab{animation:pula 1.2s var(--curva) infinite}
+.bichos img.trab:nth-child(2){animation-delay:.2s}
+.bichos img.trab:nth-child(3){animation-delay:.4s}
+.nome{font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
+/* The state, one word in a soft chip (ChatGroup's selo): sound bars for a call, a turning ring for work. */
+.selo{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px 0 6px;border-radius:999px;font-size:11px;font-weight:600;flex:none;background:var(--verde-suave);color:var(--verde);margin-left:auto;transition:opacity .16s ease}
+.selo[hidden]{display:none}
+.selo.mudo{background:rgba(255,255,255,.1);color:#dcdcdc}
+.selo.aprovacao{background:var(--aviso-suave);color:var(--aviso)}
+.selo.pronto{background:var(--azul-suave);color:var(--azul)}
+.ondas{display:inline-flex;align-items:center;gap:1.5px;width:12px;height:12px}
+.ondas i{width:2.5px;height:10px;border-radius:2px;background:currentColor;transform:scaleY(.35)}
+.falando .ondas i{animation:onda .9s cubic-bezier(.77,0,.175,1) infinite alternate}
+.falando .ondas i:nth-child(2){animation-delay:-.3s}
+.falando .ondas i:nth-child(3){animation-delay:-.6s}
+@keyframes onda{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+.anel{width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--verde-suave);border-top-color:currentColor;animation:gira .9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.ondas[hidden],.anel[hidden]{display:none}
+/* What opens on hover: grows from nothing, so the pill widens smoothly. */
+.mais{display:inline-flex;align-items:center;gap:8px;max-width:0;margin-left:-8px;opacity:0;overflow:hidden;transition:max-width .36s var(--curva),opacity .2s ease}
+.aberta .mais{max-width:420px;margin-left:0;opacity:1}
+.aberta .selo{display:none}
+.texto{color:#a1a1aa;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.tempo{font-variant-numeric:tabular-nums;color:var(--mudo)}
+.botoes{display:inline-flex;gap:6px}
+.botao{height:26px;padding:0 12px;border-radius:999px;border:0;font:inherit;font-weight:600;cursor:pointer;color:#fff;background:rgba(255,255,255,.12)}
+.botao:hover{background:rgba(255,255,255,.18)}
+.botao.desligar{background:#ef4444}
+.botao.desligar:hover{background:#f05252}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="ilha" id="ilha" hidden>
+  <svg class="bicho" id="bicho" viewBox="0 0 36 36" aria-hidden="true">
+    <defs><linearGradient id="g" x1="6" y1="5" x2="30" y2="33" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6FB1FF"/><stop offset="1" stop-color="#2563EB"/></linearGradient></defs>
+    <path fill="url(#g)" d="M7 5.6C8.2 5 9.6 5.6 11 7.4L13.4 10.2C16.4 9.6 19.6 9.6 22.6 10.2L25 7.4C26.4 5.6 27.8 5 29 5.6C30.4 6.4 31 8.8 31 12.6V21C31 28 25.6 32.4 18 32.4C10.4 32.4 5 28 5 21V12.6C5 8.8 5.6 6.4 7 5.6Z"/>
+    <rect class="olho" x="12" y="17.4" width="3.6" height="6.2" rx=".6" fill="#0E0F12"/>
+    <rect class="olho" x="20.4" y="17.4" width="3.6" height="6.2" rx=".6" fill="#0E0F12"/>
+    <ellipse class="boca" cx="18" cy="27" rx="2.4" ry="1.6" fill="#0E0F12"/>
+  </svg>
+  <img class="rosto" id="rosto" alt="" hidden>
+  <span class="bichos" id="bichos" hidden></span>
+  <span class="nome" id="nome"></span>
+  <span class="mais" id="mais"><span class="texto" id="texto"></span><span class="tempo" id="tempo"></span><span class="botoes" id="botoes"></span></span>
+  <span class="selo" id="selo"><span class="ondas" id="ondas" aria-hidden="true"><i></i><i></i><i></i></span><span class="anel" id="anel" hidden></span><span id="selo-texto"></span></span>
+</div>
+<script src="ilha-pc.js"></script>
+</body>
+</html>

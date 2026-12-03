@@ -12,8 +12,10 @@ import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 export type ApprovalChoice = ComponentProps<typeof ApprovalModeSelector>;
 
 /** One conversation's approval level as every control offers it (the composer and the bot panel), with the dialogs a
- * choice can open: the warning before Auto on this computer, and the command allowlist. A remote client gets none. */
-export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoice | undefined; dialogs: ReactNode } {
+ * choice can open: the warning before Auto on this computer, and the command allowlist. A remote client gets none.
+ * `everywhere`: a pick is the bot's own level and every one of its chats, as its settings set it (the composer's shield,
+ * so the shield and the bot's settings always say the same). */
+export function useThreadApproval(bot: Bot | undefined, { everywhere = false }: { everywhere?: boolean } = {}): { choice: ApprovalChoice | undefined; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), instances = useStoreSelector((state) => state.instances);
   const { capabilities } = useDesktopCapabilities();
   const ownerOrAdmin = useOwnerOrAdmin();
@@ -29,7 +31,8 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
       setWarning({ botId: bot.id, threadId: bot.threadId });
       return;
     }
-    dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { approvalMode: mode } });
+    if (everywhere && mode !== "custom") dispatch({ type: "updateBot", botId: bot.id, patch: { approvalMode: mode, applyToAllThreads: true } });
+    else dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { approvalMode: mode } });
   };
   const choice: ApprovalChoice | undefined = bot && engine && !remoteClient ? {
     approvalMode: bot.approvalMode,
@@ -48,7 +51,8 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
         open={warning !== null}
         onCancel={() => setWarning(null)}
         onConfirm={() => {
-          if (warning) {
+          if (warning && everywhere) dispatch({ type: "updateBot", botId: warning.botId, patch: { approvalMode: "auto", acknowledgeLocalAuto: true, applyToAllThreads: true } });
+          else if (warning) {
             dispatch({ type: "updateTask", botId: warning.botId, threadId: warning.threadId, patch: { approvalMode: "auto", acknowledgeLocalAuto: true } });
           }
           setWarning(null);

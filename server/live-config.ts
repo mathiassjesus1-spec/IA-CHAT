@@ -3,6 +3,9 @@ import { z } from "zod";
 import { liveHistoryLimitError, parseGeminiLiveModel } from "../shared/live-call.ts";
 import type { LiveProvider } from "../shared/wire.ts";
 
+/** The models an OpenAI call can use, as Call settings offer them: GPT-Live, then OpenAI's Realtime API. */
+export const OPENAI_CALL_MODELS = ["gpt-live-1.1", "gpt-live-1", "gpt-realtime-2.1", "gpt-realtime-mini"] as const;
+
 export const LIVE_KEY_NEEDS_ENDPOINT = "Save the Azure endpoint first: a Live key works only with the endpoint it was saved for.";
 export const LIVE_KEY_NEEDS_CUSTOM_ENDPOINT = "Save the custom endpoint first: a Live key works only with the endpoint it was saved for.";
 const NOWHERE = "nowhere";
@@ -27,6 +30,7 @@ export const liveConfigSchema = z.object({
   voice: z.string().trim().max(40).regex(/^[a-z]*$/, "a Live voice is a lowercase built-in voice name").optional(),
   geminiVoice: z.string().trim().max(40).regex(/^[A-Za-z]*$/, "a Gemini Live voice is a built-in voice name").optional(),
   geminiModel: z.string().trim().max(80).transform((name) => name.replace(/^models\//, "")).refine((name) => name === "" || parseGeminiLiveModel(name) !== undefined, "a Gemini Live model is a Gemini model id").optional(),
+  openaiModel: z.enum(OPENAI_CALL_MODELS).optional(),
   readTypedReplies: z.boolean().optional(),
   idleMinutes: z.number().int().min(1).max(60).optional(),
   standby: z.boolean().optional(),
@@ -39,7 +43,7 @@ export const liveConfigSchema = z.object({
 export interface LiveConfig {
   key?: string;
   keyFor?: string;
-  provider?: Exclude<LiveProvider, "codex">;
+  provider?: Exclude<LiveProvider, "codex" | "realtime">;
   /** Use the local CLI for Live calls. Older releases still read the saved service and its key. */
   useCodex?: boolean;
   azureEndpoint?: string;
@@ -54,6 +58,8 @@ export interface LiveConfig {
   voice?: string;
   geminiVoice?: string;
   geminiModel?: string;
+  /** The model of OpenAI calls (`OPENAI_CALL_MODELS`); absent means gpt-live-1.1. A Realtime model makes the call a "realtime" one. */
+  openaiModel?: (typeof OPENAI_CALL_MODELS)[number];
   readTypedReplies?: boolean;
   idleMinutes?: number;
   standby?: boolean;

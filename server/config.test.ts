@@ -456,6 +456,31 @@ describe("configuration boundaries", () => {
     expect(parseStoredConfig(JSON.parse(JSON.stringify(once)))).toEqual(once);
   });
 
+  it("fork: saves keys sealed with a config key and loads them back opened", async () => {
+    const { forgetConfigSecretKey } = await import("./config-secrets.ts");
+    const { sealStoredConfigFiles } = await import("./config.ts");
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ language: "pt-br", openai: { key: "sk-plain-old" } }));
+    process.env.OMB_CONFIG_KEY = "a".repeat(64);
+    forgetConfigSecretKey();
+    try {
+      expect(sealStoredConfigFiles(DATA_DIR)).toBe(1);
+      expect(readFileSync(path, "utf8")).not.toContain("sk-plain-old");
+      expect(loadConfig().openai?.key).toBe("sk-plain-old");
+      saveConfig({ anthropic: { key: "sk-ant-new" } });
+      const disk = readFileSync(path, "utf8");
+      expect(disk).not.toContain("sk-ant-new");
+      expect(disk).toContain("omb-sealed:v1:");
+      expect(loadConfig().anthropic?.key).toBe("sk-ant-new");
+      expect(loadConfig().language).toBe("pt-br");
+    } finally {
+      delete process.env.OMB_CONFIG_KEY;
+      forgetConfigSecretKey();
+      rmSync(path, { force: true });
+    }
+  });
+
   it("repairs a prior cross-mapped partition without moving either exact legacy account", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });

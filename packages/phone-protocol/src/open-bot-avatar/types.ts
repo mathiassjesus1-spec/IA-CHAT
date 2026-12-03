@@ -68,7 +68,7 @@ export interface AvatarMotionBlend {
  * A body's finish: a flat fill, a coat of fluffy fur, or (MausBot) the bare surface lit as matte
  * clay or polished metal (all but flat on a canvas, see AvatarOptions).
  */
-export type AvatarMaterial = 'flat' | 'fluffy' | 'matte' | 'metallic';
+export type AvatarMaterial = 'flat' | 'fluffy' | 'matte' | 'metallic' | 'glass';
 
 export interface RenderOptions {
   /** Body color as #rgb or #rrggbb. Invalid values fall back to the default. */

@@ -154,6 +154,9 @@ export function resetLiveMedia(): void {
 
 export function applyCaption(current: { caption: string; heard: string }, event: { type?: unknown; delta?: unknown }): { caption: string; heard: string } {
   const delta = typeof event.delta === "string" ? event.delta : "";
+  // A call on a Realtime model (gpt-realtime-2.1) sends OpenAI's Realtime events on the same channel.
+  if (event.type === "response.output_audio_transcript.delta") return { caption: (current.caption + delta).slice(-CAPTION_CHARS), heard: "" };
+  if (event.type === "conversation.item.input_audio_transcription.delta") return { caption: current.caption, heard: (current.heard + delta).slice(-HEARD_CHARS) };
   if (event.type === "session.output_transcript.delta") return { caption: (current.caption + delta).slice(-CAPTION_CHARS), heard: "" };
   if (event.type === "session.input_transcript.delta") return { caption: current.caption, heard: (current.heard + delta).slice(-HEARD_CHARS) };
   return current;
@@ -499,7 +502,7 @@ function onChannelMessage(raw: unknown) {
   if (event.type === "session.closed") return onSessionClosed();
   const next = applyCaption(state, event);
   if (next.caption === state.caption && next.heard === state.heard) return;
-  if (event.type === "session.input_transcript.delta") showHeard(next.heard);
+  if (event.type === "session.input_transcript.delta" || event.type === "conversation.item.input_audio_transcription.delta") showHeard(next.heard);
   else set(next);
 }
 

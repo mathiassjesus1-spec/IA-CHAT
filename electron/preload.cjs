@@ -95,7 +95,7 @@ if (typeof window !== "undefined") {
 }
 /** A page's typed array can arrive from another realm, where `instanceof Uint8Array` is false. */
 const iconBytes = (value) => (ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : undefined);
-const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "appUpdate", "lendComputer"]);
+const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "appUpdate", "lendComputer", "ilhaPc"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "onChatLink", "localApps", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
 function updaterOffered() {
@@ -788,6 +788,19 @@ const bridge = {
     pause: () => ipcRenderer.invoke("sharing:pause"),
     resume: () => ipcRenderer.invoke("sharing:resume"),
   },
+  // The PC island (ilha-pc-main.mjs): what the page shows on it, and which monitor it goes on. Picking the monitor needs
+  // the person's own click.
+  ilhaPc: {
+    mostrar: (estado) => ipcRenderer.invoke("ilha-pc:show", estado && typeof estado === "object" ? JSON.parse(JSON.stringify(estado)) : null),
+    monitores: () => ipcRenderer.invoke("ilha-pc:monitors"),
+    escolher: (choice) => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("ilha-pc:choose", String(choice)) : Promise.reject(new Error("Toque num monitor para escolher.")),
+    onAcao: (cb) => {
+      const handler = (_event, acao) => cb(String(acao));
+      ipcRenderer.on("ilha-pc:action", handler);
+      return () => ipcRenderer.removeListener("ilha-pc:action", handler);
+    },
+  },
   // The one switch for lending this computer to a server of the person's own (server-lending.mjs). On a server's own page
   // it is about that server only (main ignores the id), and a change needs the person's own click.
   lendComputer: {
@@ -798,6 +811,8 @@ const bridge = {
       ? ipcRenderer.invoke("lend:allow-screen", isLocalPage ? id : null) : Promise.reject(new Error("Use the button to allow this.")),
     choose: id => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("lend:choose", isLocalPage ? id : null) : Promise.reject(new Error("Use the button to choose this.")),
+    addFolder: id => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("lend:add-folder", isLocalPage ? id : null) : Promise.reject(new Error("Use the button to add a folder.")),
     wish: isLocalPage ? (address, on) => ipcRenderer.invoke("lend:wish", String(address ?? ""), on === true) : undefined,
   },
   confirm: message => ipcRenderer.invoke("dialog:confirm", message),

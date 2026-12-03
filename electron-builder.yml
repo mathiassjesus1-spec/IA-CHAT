@@ -13,10 +13,12 @@ protocols:
 # --publish never, and must be uploaded to the GitHub release alongside the
 # artifacts — a release missing latest.yml leaves every Windows install
 # stranded on its installed version.
+# Fork: updates come only from the owner's own repository, never from upstream,
+# so an update can't replace this build with the original.
 publish:
   - provider: github
-    owner: milind-soni
-    repo: OpenMausBot
+    owner: mathiassjesus1-spec
+    repo: IA-CHAT
 
 directories:
   buildResources: build

@@ -14,6 +14,7 @@ import { LearnedSkillsSettings } from "./ShareLearnedSkillsSettings";
 import { effortLabel } from "./ModelPicker";
 import { EFFORT_LEVELS, isEffortLevel } from "../../shared/wire";
 import { setColorUserBubbles, useColorUserBubbles } from "@/lib/user-bubble-preference";
+import { setUiSounds, useUiSounds } from "@/lib/ui-sounds";
 import { setShowThreads, useShowThreadsChoice } from "@/lib/thread-preferences";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
@@ -285,6 +286,15 @@ export function ColorUserBubblesRow({ simple = false }: { simple?: boolean }) {
         aria-label={t("settings.userBubbles.aria")}
         onClick={() => setColorUserBubbles(!enabled)}
       />
+    </SettingRow>
+  );
+}
+
+export function UiSoundsRow() {
+  const enabled = useUiSounds();
+  return (
+    <SettingRow title={t("settings.uiSounds.title")} subtitle={t("settings.uiSounds.subtitle")}>
+      <Switch checked={enabled} aria-label={t("settings.uiSounds.title")} onClick={() => setUiSounds(!enabled)} />
     </SettingRow>
   );
 }

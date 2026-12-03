@@ -242,15 +242,14 @@ describe("the Simple composer in a bot chat", () => {
     expect(fixture.call).toMatchObject({ bot: { id: "atlas" }, placement: "composer" });
   });
 
-  it("shows the approval level as a chip only while this conversation overrides the bot, in the panel's words", () => {
-    render({ bot: { ...bot, approvalMode: "full" } });
-    expect(container.querySelector("[data-approval-chip]")).toBeNull();
+  it("always shows the shield with the conversation's level, in the panel's words, and changes it from its menu", () => {
     const task = { threadId: bot.threadId, title: "New thread", createdAt: 1 };
     render({ bot: { ...bot, tasks: [{ ...task, approvalMode: "full" }] } });
-    const chip = container.querySelector("[data-approval-chip]")!;
-    expect(chip.getAttribute("data-approval-chip")).toBe("full");
-    expect(chip.textContent).toBe("Full access");
-    click(chip.closest("button"));
+    expect(container.querySelector("[data-approval-chip]")).toBeNull();
+    const shield = container.querySelector("[data-permission-shield]")!;
+    expect(shield.getAttribute("data-permission-shield")).toBe("full");
+    expect(shield.textContent).toBe("Full access");
+    click(shield.closest("button"));
     const level = popover()!;
     expect(level.textContent).toContain("Ask for approval");
     expect(level.textContent).toContain("Command allowlist");
