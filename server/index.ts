@@ -325,7 +325,8 @@ import { createStopLineRoutes } from "./routes/stop-line.ts"; import { createSug
 import { autoRoomDefault, roomTurnMembers } from "./room-routing-members.ts";
 import { liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live-call.ts";
 import { localLiveCodex } from "./live-codex.ts"; import { LiveCallController, LiveCallSignedOutError } from "./live-call-controller.ts"; import { liveSessionWiring } from "./live-session-wiring.ts";
-import { liveCallSettings, liveSettingsFor, liveSettingsForClient, saveLiveSettings } from "./live-settings.ts"; import { azureLiveCallRefusal, liveScopeRefusal } from "./live-access.ts";
+import { liveCallKey, liveCallSettings, liveSettingsFor, liveSettingsForClient, saveLiveSettings } from "./live-settings.ts";
+import { ChatOn, type ChatOnBot } from "./chat-on.ts"; import { createRealtimeLiveSession, hangUpRealtimeCall, isRealtimeModel, realtimeEndpoint, realtimeVoice } from "./live-realtime.ts"; import { madeThread } from "./thread-presence.ts"; import { azureLiveCallRefusal, liveScopeRefusal } from "./live-access.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live-call-record.ts"; import { finalTurnBlock, noteGroupTurn, roomRoundPasses, roomTurnsPerMember, turnsPerMemberPatch, turnsSince } from "./room-round-turns.ts";
 import { narrateTool, toUtterances } from "./tts/speech-text.ts";
 import { createTtsRoutes } from "./routes/tts.ts";
@@ -12324,6 +12325,58 @@ const liveCalls = new LiveCallController({
   },
   log: (line) => console.log(line),
 });
+// Chat on: one voice for all the bots, on the OpenAI key and the Realtime model chosen for calls (gpt-realtime-2.1 when
+// calls use GPT-Live). Each bot's own call above is untouched.
+const chatOnBot = (bot: { id: string; name: string; title?: string; threadId: string; modelSelection?: { instanceId: string; model: string } }): ChatOnBot =>
+  ({ id: bot.id, name: bot.name, ...(bot.title ? { title: bot.title } : {}), threadId: bot.threadId, model: bot.modelSelection ? `${bot.modelSelection.instanceId} ${bot.modelSelection.model}` : "" });
+const chatOnBots = () => store.bots.filter((bot) => !bot.hidden).map(chatOnBot);
+const chatOn = new ChatOn({
+  bots: chatOnBots,
+  chief: () => {
+    const shown = store.bots.filter((bot) => !bot.hidden);
+    const chief = shown.find((bot) => bot.chiefOfStaff) ?? shown.find((bot) => /chief|chefe/i.test(bot.name)) ?? shown[0];
+    return chief ? chatOnBot(chief) : undefined;
+  },
+  send: async ({ auth, botId, threadId, text }) => {
+    const receipt = await acceptDirectSend({
+      botId, threadId, text, sendId: phones.sendIdFor(auth), sender: messageSender(auth), trigger: usageTriggerFor(auth),
+      via: "call", personPresent: true, admin: runActor(auth).admin,
+    });
+    return "queued" in receipt ? { queueId: receipt.queueId } : { messageId: receipt.message.id };
+  },
+  newChat: async ({ auth, botId, modelFrom }) => {
+    const bot = store.bot(botId);
+    if (!bot) throw new Error("That bot no longer exists.");
+    const model = modelFrom ? store.bot(modelFrom)?.modelSelection : undefined;
+    const task = store.createTask(bot.id, undefined, false, undefined, undefined, undefined, model, undefined,
+      auth.kind === "session" ? (created) => threadStarters.set(created.threadId, actorKey(auth)) : undefined);
+    if (!task) throw new Error("Could not open a new chat.");
+    madeThread(bot.id, task.threadId);
+    return task.threadId;
+  },
+  messages: (threadId) => store.activePath(threadId),
+  activity: (botId, threadId) => {
+    const task = store.taskByThread(botId, threadId);
+    if (!task?.busy) return "idle";
+    return task.activity === "waiting-on-you" ? "waiting" : "working";
+  },
+  respond: async (input) => {
+    const result = await respondToCard({ ...input, via: "call" });
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  },
+  onChange: (listener) => store.onChange((change) => listener(change as { type: string; threadId?: string; message?: import("./store.ts").Message })),
+  broadcast: (state) => broadcast({ kind: "chat-on", state }, { adminOnly: true }),
+  settings: () => {
+    const key = liveCallKey({ ...cfg, live: { ...cfg.live, provider: "openai", useCodex: false } })?.key ?? "";
+    const model = cfg.live?.openaiModel;
+    return { key, endpoint: realtimeEndpoint(isRealtimeModel(model) ? model : undefined), voice: realtimeVoice(cfg.live?.voice), language: appLanguage() };
+  },
+  refusal: (auth) => azureLiveCallRefusal(auth, { othersOnLoopback: adminActivityRecording() }) && "Only the owner of this server can use Chat on.",
+  createSession: (input) => createRealtimeLiveSession({ ...input, bot: { name: "Chat" }, history: [], cloudHome: Boolean(CLOUD_HOME) }),
+  openSocket: (url, key, endpoint) => liveWiring.calls.openSocket(url, key, { ...endpoint, provider: "openai" }),
+  hangUp: (callId, key, endpoint) => hangUpRealtimeCall(callId, key, endpoint),
+  log: (line) => console.log(line),
+});
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId)); sessions.onSessionRevoked((sessionId) => { phonePush.forget(`session:${sessionId}`); phoneActivity.forget(`session:${sessionId}`); }); ROUTES.push(createPhonePushRoutes({ push: phonePush, live: (auth) => auth.kind === "loopback" || sessions.isLive(auth.session.id) }), createPhoneActivityRoutes({ push: phonePush, activity: phoneActivity, live: (auth) => auth.kind === "loopback" || sessions.isLive(auth.session.id) }));
 ROUTES.push(createDataRoutes({
   bot: (id) => store.bot(id),
@@ -12343,6 +12396,7 @@ ROUTES.push(createLiveRoutes({
   },
   settings: () => liveSettingsFor(cfg),
   fishRelay: liveWiring.fishRelay,
+  chatOn,
   saveSettings: async (patch) => {
     if (providerConfigBusy) throw Object.assign(new Error("Settings are already being updated. Try again in a moment."), { status: 409 });
     saveLiveSettings(cfg, patch);

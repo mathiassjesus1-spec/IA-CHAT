@@ -109,3 +109,13 @@ describe("chineseConsent", () => {
     }
   });
 });
+
+describe("Portuguese answers", () => {
+  it("decides only on a short, whole answer", () => {
+    expect(spokenConsent("Sim.", "live")).toBe("allow");
+    expect(spokenConsent("Tá, pode fazer", "live")).toBe("allow");
+    expect(spokenConsent("agora não", "live")).toBe("deny");
+    expect(spokenConsent("pode ver isso?", "live")).toBeNull();
+    expect(spokenConsent("Pode, mas muda antes", "live")).toBeNull();
+  });
+});

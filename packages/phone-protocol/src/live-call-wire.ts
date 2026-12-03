@@ -193,3 +193,13 @@ export type LiveFishRelayEvent =
 export type LiveFishRelayCommand =
   | { type: "append"; kind: "instructions" | "thinking" | "commentary"; content: string; delegationId: string | null }
   | { type: "close" };
+
+/** The Chat on voice: one voice for all the bots, apart from each bot's own call. `device` is the page that started it,
+ * the only one that answers `wake` (a result he asked to hear arrived while it was paused); `waiting` counts results and
+ * requests not spoken yet. */
+export interface ChatOnState {
+  status: "idle" | "connecting" | "live" | "paused";
+  device?: string;
+  waiting: number;
+  wake?: boolean;
+}

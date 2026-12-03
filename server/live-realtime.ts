@@ -57,7 +57,7 @@ const REALTIME_RULES = [
   "If you only hear noise, or words that are clearly not meant for you, stay silent.",
 ];
 
-export function realtimeSessionConfig(input: { model: string; instructions: string; voice: string; language?: string; names?: string[] }): Record<string, unknown> {
+export function realtimeSessionConfig(input: { model: string; instructions: string; voice: string; language?: string; names?: string[]; tools?: unknown[] }): Record<string, unknown> {
   const language = /^pt/i.test(input.language ?? "") ? "pt" : /^[a-z]{2}/i.exec(input.language ?? "")?.[0]?.toLowerCase();
   const prompt = (input.names ?? []).filter(Boolean).join(", ").slice(0, 300);
   return {
@@ -65,7 +65,7 @@ export function realtimeSessionConfig(input: { model: string; instructions: stri
     model: input.model,
     instructions: `${input.instructions}\n\n${REALTIME_RULES.join("\n")}`,
     tool_choice: "auto",
-    tools: [{
+    tools: input.tools ?? [{
       type: "function",
       name: FISH_DELEGATE_TOOL,
       description: "Hands the user's request to the assistant that does the work: looking things up, using apps and files, running tasks.",
@@ -99,6 +99,8 @@ export interface CreateRealtimeSessionInput {
   language?: string;
   historyLimits?: Partial<LiveHistoryLimits>;
   fetchImpl?: typeof fetch;
+  /** Chat on: its own instructions, tools and names to hear, in place of a bot's. */
+  own?: { instructions: string; tools: unknown[]; names: string[] };
 }
 
 /** `sessionId` is OpenAI's call id (`rtc_…`), which the sideband attaches to. Errors carry a status and a message fit for
@@ -110,10 +112,11 @@ export async function createRealtimeLiveSession(input: CreateRealtimeSessionInpu
   const fetchImpl = input.fetchImpl ?? fetch;
   const session = realtimeSessionConfig({
     model: input.endpoint.model,
-    instructions: fishInstructions(input.bot, input.history, { cloudHome: input.cloudHome, historyLimits: input.historyLimits, provider: "realtime" }),
+    instructions: input.own?.instructions ?? fishInstructions(input.bot, input.history, { cloudHome: input.cloudHome, historyLimits: input.historyLimits, provider: "realtime" }),
     voice: input.voice,
     language: input.language,
-    names: [input.bot.name],
+    names: input.own?.names ?? [input.bot.name],
+    ...(input.own ? { tools: input.own.tools } : {}),
   });
   // A model that refuses minimal reasoning or the output cap still gets its call: low reasoning, then neither.
   const { reasoning: _reasoning, max_output_tokens: _cap, ...plain } = session;
@@ -242,6 +245,9 @@ export interface RealtimeSidebandOptions {
   spend?: RealtimeSpend;
   env?: NodeJS.ProcessEnv;
   now?: () => number;
+  /** Tools answered here, besides `delegate`: each gets the call's arguments once the person's words are written, and
+   * its answer goes back to the voice as the tool's result. */
+  tools?: Record<string, (args: Record<string, unknown>) => Promise<string>>;
 }
 
 /** The controller's sideband for a "realtime" call: GPT-Live's events in, Realtime's events out. */
@@ -267,7 +273,7 @@ export class RealtimeSideband implements LiveSocket {
   private outputStart = 0;
   private queue: Op[] = [];
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>();
-  private held: string[] = [];
+  private held: Array<{ id: string; name: string; args: string }> = [];
   private heldTimer: ReturnType<typeof setTimeout> | null = null;
   private callCost = 0;
   private capped = false;
@@ -389,7 +395,7 @@ export class RealtimeSideband implements LiveSocket {
         return;
       }
       case "response.function_call_arguments.done":
-        this.toolCall(String(event.call_id ?? ""), String(event.name ?? ""));
+        this.toolCall(String(event.call_id ?? ""), String(event.name ?? ""), String(event.arguments ?? ""));
         return;
       case "response.done": {
         this.responding = false;
@@ -421,14 +427,15 @@ export class RealtimeSideband implements LiveSocket {
     }
   }
 
-  private toolCall(callId: string, name: string): void {
+  private toolCall(callId: string, name: string, args: string): void {
     if (!callId) return;
-    if (name !== FISH_DELEGATE_TOOL) {
+    const own = this.options.tools?.[name];
+    if (name !== FISH_DELEGATE_TOOL && !own) {
       this.answerTool(callId, `There is no tool named ${name}.`);
       return;
     }
     // The controller reads the request from what it heard, so the words go first.
-    this.held.push(callId);
+    this.held.push({ id: callId, name, args });
     if (!this.unwritten.size) return this.releaseHeld();
     this.heldTimer ??= setTimeout(() => this.releaseHeld(true), HEARD_WAIT_MS);
   }
@@ -440,7 +447,19 @@ export class RealtimeSideband implements LiveSocket {
     this.heldTimer = null;
     const calls = this.held;
     this.held = [];
-    for (const id of calls) {
+    for (const { id, name, args } of calls) {
+      const own = this.options.tools?.[name];
+      if (own) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          const value = JSON.parse(args || "{}") as unknown;
+          if (value && typeof value === "object" && !Array.isArray(value)) parsed = value as Record<string, unknown>;
+        } catch {}
+        void own(parsed).then((output) => this.answerTool(id, output), (error: unknown) => {
+          this.answerTool(id, `It did not work: ${error instanceof Error ? error.message.slice(0, 200) : "unknown error"}.`);
+        });
+        continue;
+      }
       this.waiting.set(id, setTimeout(() => {
         this.waiting.delete(id);
         this.answerTool(id, "I am working on it; the result will follow as an update.");

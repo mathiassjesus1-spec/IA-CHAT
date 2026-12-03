@@ -26,6 +26,21 @@ const ZH_YES = /^(?:我?(?:同意|允[许許]|批准)|是的|(?:[确確][认認]
 // 不 no, 不行 no way, 不可以 you may not, 不要 don't, 不用 no need.
 const ZH_NO = /^(?:我?拒[绝絕]|不同意|不允[许許]|不批准|(?:不要|不|取消|停止)[执執]行|取消|不(?:行|可以|要|用)?)[\s。.!！]*$/;
 
+// Portuguese, as a whole answer too: "pode" opens many requests ("pode ver isso?"), so only these short answers decide.
+// é/tá/então/beleza/certo only hedge; "sim", "pode", "pode sim", "pode fazer", "aprovo", "autorizo" allow; "não",
+// "cancela", "agora não", "não pode" deny.
+const PT_HEDGES = /^(?:(?:é|e|tá|ta|então|entao|beleza|certo|hum+|ah+|ok|okay)(?:[\s,.!?-]+|$))+/i;
+const PT_YES = /^(?:sim|pode(?: sim| fazer| mandar| seguir| ir| postar| publicar| continuar)?|(?:eu )?(?:aprovo|autorizo)|aprovado|autorizado|manda ver|pode mandar ver)(?:[\s,]+(?:sim|pode|por favor|obrigado|obrigada))*[.!]*$/i;
+const PT_NO = /^(?:não|nao|não pode|nao pode|agora não|agora nao|cancela|cancelar|recusa|recuso|nega|para|pare)(?:[\s,]+(?:não|nao|obrigado|obrigada|por favor))*[.!]*$/i;
+
+/** A Portuguese answer on its own: "allow", "deny", or null. */
+export function portugueseConsent(text: string): "allow" | "deny" | null {
+  const said = text.trim().replace(PT_HEDGES, "");
+  if (PT_YES.test(said)) return "allow";
+  if (PT_NO.test(said)) return "deny";
+  return null;
+}
+
 /** A Chinese answer on its own: "allow", "deny", or null. Never decides an English answer. */
 export function chineseConsent(text: string): "allow" | "deny" | null {
   const said = text.trim().replace(ZH_HEDGES, "");
@@ -43,6 +58,8 @@ export function chineseConsent(text: string): "allow" | "deny" | null {
 export function spokenConsent(text: string, mode: "turns" | "live" = "turns"): "allow" | "deny" | null {
   const chinese = chineseConsent(text);
   if (chinese) return chinese;
+  const portuguese = portugueseConsent(text);
+  if (portuguese) return portuguese;
   const said = text.trim().replace(mode === "live" ? LIVE_HEDGES : FILLER, "");
   if ((mode === "live" ? LIVE_YES : YES).test(said)) return "allow";
   if (NO.test(said)) return "deny";

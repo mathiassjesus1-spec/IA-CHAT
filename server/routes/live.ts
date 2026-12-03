@@ -8,6 +8,7 @@ import { LIVE_STANDBY_IDLE_SECONDS_MAX, LIVE_STANDBY_IDLE_SECONDS_MIN, OPENAI_CA
 import { LiveCallBusyError, type LiveCallController } from "../live-call-controller.ts";
 import { LIVE_CODEX_REFUSAL } from "../live-access.ts";
 import { RELAY_POLL_MS } from "../live-fish.ts";
+import { ChatOnError, type ChatOn } from "../chat-on.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
@@ -19,7 +20,15 @@ export interface LiveRouteDeps {
   saveSettings(patch: { provider?: Exclude<LiveProvider, "realtime">; azureEndpoint?: string; azureDeployment?: string; customEndpoint?: string; customModel?: string; voice?: string; geminiVoice?: string; geminiModel?: string; openaiModel?: (typeof OPENAI_CALL_MODELS)[number]; readTypedReplies?: boolean; idleMinutes?: number; standby?: boolean; standbyIdleSeconds?: number; historyMessages?: number; historyMessageChars?: number; historyTotalChars?: number }): Promise<LiveSettings>;
   /** A running relayed (Fish Audio, Gemini or ElevenLabs) call's relay, only for the token its start answered with. */
   fishRelay(sessionId: string, token: string): { receive(events: LiveFishRelayEvent[], from?: number): void; poll(waitMs: number): Promise<{ commands: LiveFishRelayCommand[]; closed: boolean }> } | null;
+  /** The Chat on voice, one for all the bots (server/chat-on.ts). */
+  chatOn?: Pick<ChatOn, "start" | "end" | "state">;
 }
+
+const chatOnStartBody = z.object({
+  sdp: z.string().min(1).refine((sdp) => Buffer.byteLength(sdp) <= MAX_SDP_BYTES),
+  device: z.string().regex(/^[\w-]{1,80}$/).optional(),
+}).strict();
+const chatOnEndBody = z.object({ pause: z.boolean() }).strict();
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
 const sessionBody = z.object({
@@ -93,6 +102,30 @@ async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]):
 export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/live/")) return PASS;
+
+    if (path.startsWith("/api/live/chat-on")) {
+      const chatOn = deps.chatOn;
+      if (!chatOn) return json(res, 404, { error: "Chat on is not available here." });
+      if (method === "GET" && path === "/api/live/chat-on") return json(res, 200, { state: chatOn.state() });
+      if (method === "POST" && path === "/api/live/chat-on/session") {
+        const parsed = chatOnStartBody.safeParse(await bodyOf(req, readBody));
+        if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+        try {
+          return json(res, 201, await chatOn.start({ auth, sdp: parsed.data.sdp, ...(parsed.data.device ? { device: parsed.data.device } : {}) }));
+        } catch (error) {
+          if (error instanceof ChatOnError || error instanceof LiveSessionError) {
+            return json(res, error.status, error.status === 409 ? { error: error.message, needsKey: true } : { error: error.message });
+          }
+          throw error;
+        }
+      }
+      if (method === "POST" && path === "/api/live/chat-on/end") {
+        const parsed = chatOnEndBody.safeParse(await bodyOf(req, readBody));
+        if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+        return json(res, 200, { state: await chatOn.end(parsed.data.pause) });
+      }
+      return PASS;
+    }
 
     if (method === "POST" && path === "/api/live/session") {
       const parsed = sessionBody.safeParse(await bodyOf(req, readBody));
