@@ -1,0 +1,256 @@
+package com.mathias.iachat;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Person;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Icon;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+
+/**
+ * A call (a bot's call or Chat on) with the screen off or the app in the background. Without this foreground service
+ * Android cuts the microphone and may freeze the app. Its notification is the call: the system turns it into the island
+ * (HyperOS Super Ilha and the ongoing call chip), with the IA-CHAT mascot, Mute and Hang up.
+ *
+ * Lessons from ZhuLi and the Central, kept here on purpose:
+ * - The island is the system's, drawn from this notification. Never an overlay window that imitates it.
+ * - One island: one notification, one owner (this class). Whoever is on the call is decided only here.
+ * - Updates go through notify(), never by starting the service again (Android refuses that from the background).
+ * - Each picture has its own name: the system keeps pictures by name, so a reused name shows the old picture.
+ * - Mute and Hang up work from the notification without the page: Hang up stops this service at once.
+ * - Pause or hang up releases everything: the service, the wake locks and the notification.
+ */
+public class Ligacao extends Service {
+    static final String CANAL = "iachat-ligacao";
+    static final int ID = 4101;
+    private static final long MIN_UPDATE_MS = 900;
+
+    private static boolean ativa = false;
+    private static String titulo = "IA-CHAT";
+    private static String texto = "";
+    private static boolean falando = false;
+    private static boolean mudo = false;
+    private static boolean chatOn = false;
+    private static long desde = 0;
+    private static long ultimaAtualizacao = 0;
+    private static final Handler principal = new Handler(Looper.getMainLooper());
+    private static final Runnable atualizarDepois = Ligacao::atualizarAgora;
+    private static Context app;
+
+    private PowerManager.WakeLock cpu;
+    private WifiManager.WifiLock wifi;
+
+    static boolean ativa() { return ativa; }
+
+    /** The page says a call is open or changed. Starts the service the first time, then only updates the notification. */
+    static void mostrar(Context c, String novoTitulo, String novoTexto, boolean estaFalando, boolean estaMudo, boolean eChatOn) {
+        app = c.getApplicationContext();
+        boolean mudouQuem = !novoTitulo.equals(titulo) || eChatOn != chatOn;
+        titulo = novoTitulo;
+        texto = novoTexto;
+        falando = estaFalando;
+        mudo = estaMudo;
+        chatOn = eChatOn;
+        if (!ativa) {
+            desde = System.currentTimeMillis();
+            ativa = true;
+            Intent i = new Intent(app, Ligacao.class);
+            try {
+                if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
+            } catch (RuntimeException recusado) {
+                ativa = false;
+            }
+            return;
+        }
+        if (mudouQuem) atualizarAgora();
+        else atualizar();
+    }
+
+    /** The call ended or paused on the page: nothing stays on. */
+    static void parar(Context c) {
+        Context contexto = c.getApplicationContext();
+        principal.removeCallbacks(atualizarDepois);
+        ativa = false;
+        falando = false;
+        mudo = false;
+        contexto.stopService(new Intent(contexto, Ligacao.class));
+        gerente(contexto).cancel(ID);
+    }
+
+    /** Mute or speaking changes often: at most about one update a second, the last state always shown. */
+    private static void atualizar() {
+        long espera = MIN_UPDATE_MS - (SystemClock.elapsedRealtime() - ultimaAtualizacao);
+        principal.removeCallbacks(atualizarDepois);
+        if (espera <= 0) atualizarAgora();
+        else principal.postDelayed(atualizarDepois, espera);
+    }
+
+    /** Shows the notification again (after the notification permission arrives). */
+    static void renovar() {
+        atualizarAgora();
+    }
+
+    private static void atualizarAgora() {
+        if (!ativa || app == null) return;
+        ultimaAtualizacao = SystemClock.elapsedRealtime();
+        try {
+            gerente(app).notify(ID, montar(app));
+        } catch (RuntimeException ignorado) {
+        }
+    }
+
+    static NotificationManager gerente(Context c) {
+        return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+    }
+
+    private static void garantirCanal(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = gerente(c);
+        if (nm.getNotificationChannel(CANAL) != null) return;
+        NotificationChannel canal = new NotificationChannel(CANAL, "Ligação", NotificationManager.IMPORTANCE_DEFAULT);
+        canal.setDescription("Aparece enquanto uma ligação ou o Chat on está ligado. Mantém o microfone vivo com a tela apagada.");
+        canal.setSound(null, null);
+        canal.enableVibration(false);
+        canal.setShowBadge(false);
+        canal.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(canal);
+    }
+
+    static Notification montar(Context c) {
+        garantirCanal(c);
+        PendingIntent abrir = PendingIntent.getActivity(c, 40,
+            new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent desligar = AcaoReceptor.acao(c, AcaoReceptor.DESLIGAR, 41);
+        PendingIntent alternarMudo = AcaoReceptor.acao(c, AcaoReceptor.MUDO, 42);
+        String rotuloDesligar = chatOn ? "Pausar" : "Desligar";
+        String rotuloMudo = mudo ? "Ativar som" : "Mudo";
+        String linha = texto.isEmpty() ? (mudo ? "Microfone desligado" : falando ? "Falando" : "Ouvindo") : texto;
+        int foto = falando ? R.drawable.ic_ilha_bicho_fala : R.drawable.ic_ilha_bicho;
+
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL) : new Notification.Builder(c);
+        b.setSmallIcon(R.drawable.ic_stat_bicho)
+            .setColor(0xFF3B82F6)
+            .setContentTitle(titulo)
+            .setContentText(linha)
+            .setContentIntent(abrir)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(desde)
+            .setUsesChronometer(true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setLargeIcon(Icon.createWithBitmap(desenhar(c, foto)))
+            .addExtras(IlhaReal.extras(c, titulo, linha, foto, new IlhaReal.Botao[] {
+                new IlhaReal.Botao("mudo", rotuloMudo, alternarMudo),
+                new IlhaReal.Botao("desligar", rotuloDesligar, desligar),
+            }));
+        if (Build.VERSION.SDK_INT >= 31) {
+            // The call style is what the system knows as a call: the chip by the clock and, on HyperOS, the island.
+            Person quem = new Person.Builder().setName(titulo).setIcon(Icon.createWithBitmap(desenhar(c, foto))).setImportant(true).build();
+            b.setStyle(Notification.CallStyle.forOngoingCall(quem, desligar));
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
+        } else {
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloDesligar, desligar).build());
+        }
+        return b.build();
+    }
+
+    /** A picture of the mascot, for places that need a bitmap. */
+    static Bitmap desenhar(Context c, int recurso) {
+        Drawable d = c.getDrawable(recurso);
+        int lado = Math.round(96 * c.getResources().getDisplayMetrics().density / 2f);
+        Bitmap bitmap = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888);
+        if (d != null) {
+            d.setBounds(0, 0, lado, lado);
+            d.draw(new Canvas(bitmap));
+        }
+        return bitmap;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        app = getApplicationContext();
+        if (!ativa) {
+            // Hung up before the service started: leave at once.
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Notification n = montar(this);
+        boolean microfone = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                int tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK | (microfone ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0);
+                startForeground(ID, n, tipo);
+            } else {
+                startForeground(ID, n);
+            }
+        } catch (RuntimeException recusado) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                else startForeground(ID, n);
+            } catch (RuntimeException deNovo) {
+                ativa = false;
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+        }
+        ultimaAtualizacao = SystemClock.elapsedRealtime();
+        segurar();
+        return START_NOT_STICKY;
+    }
+
+    /** With the screen off the phone sleeps: these keep the processor and the Wi-Fi awake only while the call is open. */
+    private void segurar() {
+        try {
+            PowerManager energia = (PowerManager) getSystemService(POWER_SERVICE);
+            if (cpu == null) cpu = energia.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "iachat:ligacao");
+            if (!cpu.isHeld()) cpu.acquire(4 * 60 * 60 * 1000L);
+        } catch (RuntimeException ignorado) {
+        }
+        try {
+            WifiManager w = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            int modo = Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            if (wifi == null) wifi = w.createWifiLock(modo, "iachat:ligacao");
+            if (!wifi.isHeld()) wifi.acquire();
+        } catch (RuntimeException ignorado) {
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (RuntimeException ignorado) { }
+        try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (RuntimeException ignorado) { }
+        ativa = false;
+        gerente(this).cancel(ID);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Android 15 limits some service types: end the call cleanly instead of being killed.
+        AcaoReceptor.desligar(this);
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

@@ -12,6 +12,7 @@ import { NewBotNameHost } from "@/components/NewBotName";
 import { CloudTimeZoneSync } from "@/components/CloudTimeZone";
 import { cloudSignInDue, noEnginesDue, spotlightsQuiet, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
 import { LiveCallHost } from "@/components/LiveCallHost";
+import { NativeCallBridge } from "@/components/NativeCallBridge";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
 import { useAppLoadSignal } from "@/lib/app-load";
@@ -590,6 +591,7 @@ function Application() {
         <CloudTimeZoneSync viewer={viewer} />
         <LazyGuidedTour />
         <LiveCallHost />
+        <NativeCallBridge />
         <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />
       </StoreProvider>
     </DesktopCapabilitiesProvider>

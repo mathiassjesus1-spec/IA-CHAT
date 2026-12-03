@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState } from "react";
+import { pauseChatOn, setChatOnMuted, useChatOn } from "@/lib/chat-on";
+import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@/lib/live-call-media";
+import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo } from "@/lib/native-call";
+import { useStoreSelector } from "@/state/store-select";
+
+const SPEAKING_HOLD_MS = 1_200;
+
+/** Tells the Android app about the call on now, so it stays alive with the screen off and shows on the island. */
+export function NativeCallBridge() {
+  const media = useLiveMedia();
+  const chat = useChatOn();
+  const botCall = isLiveCallRunning(media.phase);
+  const botName = useStoreSelector((state) => (botCall ? state.bots.find((bot) => bot.id === media.botId)?.name : undefined));
+  // A bot call has no "speaking" event of its own here: its caption growing means the voice is talking.
+  const [botSpeaking, setBotSpeaking] = useState(false);
+  const lastCaption = useRef("");
+  useEffect(() => {
+    if (!botCall || media.caption === lastCaption.current) return;
+    lastCaption.current = media.caption;
+    if (!media.caption) return;
+    setBotSpeaking(true);
+    const timer = setTimeout(() => setBotSpeaking(false), SPEAKING_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [botCall, media.caption]);
+
+  const chatOn = chat.phase === "live" || chat.phase === "starting";
+  const info = nativeCallInfo({
+    botCall,
+    botName,
+    botMuted: media.muted,
+    botSpeaking,
+    chatOn,
+    chatMuted: chat.muted,
+    chatSpeaking: chat.speaking,
+    connecting: botCall ? media.phase === "starting" : chat.phase === "starting",
+  });
+  const json = info ? JSON.stringify(info) : null;
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    const bridge = nativeBridge();
+    if (!bridge || json === sent.current) return;
+    sent.current = json;
+    try {
+      if (json) bridge.ligacao(json);
+      else bridge.fim();
+    } catch {}
+  }, [json]);
+
+  // Mute and Hang up tapped on the island.
+  const latest = useRef({ botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted });
+  latest.current = { botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted };
+  useEffect(() => {
+    const onAction = (event: Event) => {
+      const action = (event as CustomEvent<unknown>).detail;
+      const now = latest.current;
+      if (action === "mudo") {
+        if (now.botCall) setLiveMuted(!now.botMuted);
+        else if (now.chatOn) setChatOnMuted(!now.chatMuted);
+      } else if (action === "desligar") {
+        if (now.botCall) void hangUpLiveCall();
+        else if (now.chatOn) void pauseChatOn();
+      }
+    };
+    window.addEventListener(NATIVE_ACTION_EVENT, onAction);
+    return () => window.removeEventListener(NATIVE_ACTION_EVENT, onAction);
+  }, []);
+  return null;
+}

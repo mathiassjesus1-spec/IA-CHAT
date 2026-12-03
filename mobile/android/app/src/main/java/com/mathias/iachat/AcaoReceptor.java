@@ -1,0 +1,30 @@
+package com.mathias.iachat;
+
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Mute and Hang up tapped on the island or the notification, with the screen off or the app in the background. */
+public class AcaoReceptor extends BroadcastReceiver {
+    static final String DESLIGAR = "com.mathias.iachat.DESLIGAR";
+    static final String MUDO = "com.mathias.iachat.MUDO";
+
+    static PendingIntent acao(Context c, String nome, int codigo) {
+        Intent i = new Intent(c, AcaoReceptor.class).setAction(nome);
+        return PendingIntent.getBroadcast(c, codigo, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Hang up works even if the page doesn't answer: the service, its locks and the notification go at once. */
+    static void desligar(Context c) {
+        MainActivity.mandarParaPagina("desligar");
+        Ligacao.parar(c);
+    }
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        String a = i.getAction();
+        if (DESLIGAR.equals(a)) desligar(c);
+        else if (MUDO.equals(a)) MainActivity.mandarParaPagina("mudo");
+    }
+}

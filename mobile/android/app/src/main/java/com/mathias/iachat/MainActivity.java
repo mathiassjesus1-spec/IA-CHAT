@@ -15,6 +15,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -30,6 +31,9 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -42,6 +46,8 @@ public class MainActivity extends Activity {
     private static final String KEY_SERVER = "servidor";
     private static final int ASK_MEDIA = 1;
     private static final int PICK_FILE = 2;
+    private static final int ASK_NOTIFY = 3;
+    private static WeakReference<MainActivity> atual = new WeakReference<>(null);
 
     private FrameLayout root;
     private WebView web;
@@ -52,6 +58,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        atual = new WeakReference<>(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.fundo));
         root.setFitsSystemWindows(true);
@@ -171,6 +178,8 @@ public class MainActivity extends Activity {
     }
 
     private void closeWeb() {
+        // The page holds the call: without it nothing may stay on.
+        Ligacao.parar(this);
         if (web == null) return;
         web.stopLoading();
         web.destroy();
@@ -251,6 +260,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new Ponte(), "IaChatNativo");
         show(web);
         web.loadUrl(server);
     }
@@ -258,6 +268,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK_NOTIFY) {
+            Ligacao.renovar();
+            return;
+        }
         if (code != ASK_MEDIA || waitingMedia == null) return;
         boolean all = results.length > 0;
         for (int result : results) all = all && result == PackageManager.PERMISSION_GRANTED;
@@ -306,6 +320,62 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    /** Mute or Hang up from the island, handed to the page, which owns the microphone and the connection. */
+    static void mandarParaPagina(String acao) {
+        MainActivity tela = atual.get();
+        if (tela == null) return;
+        tela.runOnUiThread(() -> {
+            if (tela.web == null) return;
+            tela.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('iachat-nativo',{detail:" + JSONObject.quote(acao) + "}))", null);
+        });
+    }
+
+    private boolean pedidoAviso = false;
+
+    /** Without this permission (Android 13+) the call still works with the screen off, but the island can't show. */
+    private void pedirAvisos() {
+        if (pedidoAviso || android.os.Build.VERSION.SDK_INT < 33) return;
+        pedidoAviso = true;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, ASK_NOTIFY);
+        }
+    }
+
+    /**
+     * The page tells the phone when a call opens, changes or ends (src/lib/native-call.ts). Only the owner's server may:
+     * every call checks the address the window shows now.
+     */
+    private final class Ponte {
+        @JavascriptInterface
+        public void ligacao(String json) {
+            runOnUiThread(() -> {
+                if (!daPagina()) return;
+                try {
+                    JSONObject j = new JSONObject(json);
+                    String titulo = j.optString("titulo", "IA-CHAT");
+                    if (titulo.length() > 60) titulo = titulo.substring(0, 60);
+                    String texto = j.optString("texto", "");
+                    if (texto.length() > 140) texto = texto.substring(0, 140);
+                    pedirAvisos();
+                    Ligacao.mostrar(MainActivity.this, titulo, texto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
+                } catch (Exception ignorado) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void fim() {
+            runOnUiThread(() -> {
+                if (daPagina()) Ligacao.parar(MainActivity.this);
+            });
+        }
+
+        private boolean daPagina() {
+            String url = web == null ? null : web.getUrl();
+            return url != null && sameServer(Uri.parse(url));
+        }
     }
 
     @Override
