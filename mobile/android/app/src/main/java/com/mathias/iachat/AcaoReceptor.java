@@ -19,6 +19,7 @@ public class AcaoReceptor extends BroadcastReceiver {
     static void desligar(Context c) {
         MainActivity.mandarParaPagina("desligar");
         Ligacao.parar(c);
+        MainActivity.soltarDepoisSeSemJanela();
     }
 
     @Override

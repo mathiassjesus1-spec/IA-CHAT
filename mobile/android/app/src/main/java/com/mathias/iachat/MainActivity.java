@@ -2,12 +2,16 @@ package com.mathias.iachat;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.MutableContextWrapper;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -48,6 +52,11 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 2;
     private static final int ASK_NOTIFY = 3;
     private static WeakReference<MainActivity> atual = new WeakReference<>(null);
+    // The page outlives a closed window while a call is on: Android keeps the call's service, and the page with it.
+    private static WebView pagina;
+    private static MutableContextWrapper paginaContexto;
+    private static String paginaServidor;
+    private static final Handler principal = new Handler(Looper.getMainLooper());
 
     private FrameLayout root;
     private WebView web;
@@ -59,6 +68,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         atual = new WeakReference<>(this);
+        app = getApplicationContext();
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.fundo));
         root.setFitsSystemWindows(true);
@@ -178,22 +188,57 @@ public class MainActivity extends Activity {
     }
 
     private void closeWeb() {
-        // The page holds the call: without it nothing may stay on.
-        Ligacao.parar(this);
-        if (web == null) return;
-        web.stopLoading();
-        web.destroy();
         web = null;
+        soltarPagina();
     }
 
-    private boolean sameServer(Uri uri) {
-        Uri home = Uri.parse(server);
+    /** The page holds the call: without it nothing may stay on. */
+    private static void soltarPagina() {
+        principal.removeCallbacks(soltarSeSemJanela);
+        if (app != null) Ligacao.parar(app);
+        if (pagina == null) return;
+        WebView velha = pagina;
+        pagina = null;
+        paginaContexto = null;
+        paginaServidor = null;
+        if (velha.getParent() instanceof ViewGroup) ((ViewGroup) velha.getParent()).removeView(velha);
+        velha.stopLoading();
+        velha.destroy();
+    }
+
+    private static Context app;
+
+    /** After a Hang up from the island with the window closed: the page goes too, so the microphone can't stay on. */
+    private static final Runnable soltarSeSemJanela = () -> {
+        if (atual.get() == null && !Ligacao.ativa()) soltarPagina();
+    };
+
+    static void soltarDepoisSeSemJanela() {
+        principal.removeCallbacks(soltarSeSemJanela);
+        principal.postDelayed(soltarSeSemJanela, 3_000);
+    }
+
+    private static boolean doServidor(Uri uri) {
+        if (paginaServidor == null || uri == null) return false;
+        Uri home = Uri.parse(paginaServidor);
         return home.getHost() != null && home.getHost().equalsIgnoreCase(uri.getHost());
     }
 
     private void openServer() {
+        // A call kept the page alive while the window was closed: the same page, the same call.
+        if (pagina != null && server.equals(paginaServidor)) {
+            web = pagina;
+            paginaContexto.setBaseContext(this);
+            if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+            if (corPagina != null) pintarFaixas(corPagina);
+            show(web);
+            return;
+        }
         closeWeb();
-        web = new WebView(this);
+        paginaContexto = new MutableContextWrapper(this);
+        paginaServidor = server;
+        web = new WebView(paginaContexto);
+        pagina = web;
         web.setBackgroundColor(getColor(R.color.fundo));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -204,65 +249,80 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (sameServer(request.getUrl())) return false;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
-                } catch (RuntimeException ignored) {
-                }
-                return true;
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) showOffline();
-            }
-        });
-
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(PermissionRequest request) {
-                // Only the owner's own server may use the microphone or the camera.
-                if (!sameServer(request.getOrigin())) {
-                    request.deny();
-                    return;
-                }
-                List<String> needed = new ArrayList<>();
-                for (String resource : request.getResources()) {
-                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needed.add(Manifest.permission.RECORD_AUDIO);
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needed.add(Manifest.permission.CAMERA);
-                }
-                List<String> missing = new ArrayList<>();
-                for (String permission : needed) {
-                    if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) missing.add(permission);
-                }
-                if (missing.isEmpty()) {
-                    request.grant(request.getResources());
-                    return;
-                }
-                if (waitingMedia != null) waitingMedia.deny();
-                waitingMedia = request;
-                requestPermissions(missing.toArray(new String[0]), ASK_MEDIA);
-            }
-
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-                if (waitingFiles != null) waitingFiles.onReceiveValue(null);
-                waitingFiles = callback;
-                try {
-                    startActivityForResult(params.createIntent(), PICK_FILE);
-                } catch (RuntimeException error) {
-                    waitingFiles = null;
-                    return false;
-                }
-                return true;
-            }
-        });
+        web.setWebViewClient(new Navegacao());
+        web.setWebChromeClient(new Permissoes());
         web.addJavascriptInterface(new Ponte(), "IaChatNativo");
         show(web);
         web.loadUrl(server);
+    }
+
+    /** Links off the owner's server open in the browser. Static: the page may outlive this window. */
+    private static final class Navegacao extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (doServidor(request.getUrl())) return false;
+            try {
+                view.getContext().startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException ignored) {
+            }
+            return true;
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            MainActivity tela = atual.get();
+            if (request.isForMainFrame() && tela != null && tela.web == view) tela.showOffline();
+        }
+    }
+
+    private static final class Permissoes extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            // Only the owner's own server may use the microphone or the camera.
+            MainActivity tela = atual.get();
+            if (!doServidor(request.getOrigin()) || tela == null) {
+                request.deny();
+                return;
+            }
+            tela.pedirMidia(request);
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            MainActivity tela = atual.get();
+            return tela != null && tela.escolherArquivo(callback, params);
+        }
+    }
+
+    private void pedirMidia(PermissionRequest request) {
+        List<String> needed = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needed.add(Manifest.permission.RECORD_AUDIO);
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needed.add(Manifest.permission.CAMERA);
+        }
+        List<String> missing = new ArrayList<>();
+        for (String permission : needed) {
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) missing.add(permission);
+        }
+        if (missing.isEmpty()) {
+            request.grant(request.getResources());
+            return;
+        }
+        if (waitingMedia != null) waitingMedia.deny();
+        waitingMedia = request;
+        requestPermissions(missing.toArray(new String[0]), ASK_MEDIA);
+    }
+
+    private boolean escolherArquivo(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+        if (waitingFiles != null) waitingFiles.onReceiveValue(null);
+        waitingFiles = callback;
+        try {
+            startActivityForResult(params.createIntent(), PICK_FILE);
+        } catch (RuntimeException error) {
+            waitingFiles = null;
+            return false;
+        }
+        return true;
     }
 
     @Override
@@ -324,17 +384,18 @@ public class MainActivity extends Activity {
 
     /** Mute or Hang up from the island, handed to the page, which owns the microphone and the connection. */
     static void mandarParaPagina(String acao) {
-        MainActivity tela = atual.get();
-        if (tela == null) return;
-        tela.runOnUiThread(() -> {
-            if (tela.web == null) return;
-            tela.web.evaluateJavascript("window.dispatchEvent(new CustomEvent('iachat-nativo',{detail:" + JSONObject.quote(acao) + "}))", null);
+        principal.post(() -> {
+            if (pagina == null) return;
+            pagina.evaluateJavascript("window.dispatchEvent(new CustomEvent('iachat-nativo',{detail:" + JSONObject.quote(acao) + "}))", null);
         });
     }
+
+    private static Integer corPagina;
 
     /** The strips by the clock and under the page show the window behind the page: same color as the page. */
     @SuppressWarnings("deprecation")
     private void pintarFaixas(int cor) {
+        corPagina = cor;
         root.setBackgroundColor(cor);
         getWindow().getDecorView().setBackgroundColor(cor);
         getWindow().setStatusBarColor(cor);
@@ -348,11 +409,11 @@ public class MainActivity extends Activity {
         if (web != null) web.setBackgroundColor(cor);
     }
 
-    private boolean pedidoAviso = false;
+    private static boolean pedidoAviso = false;
 
     /** Without this permission (Android 13+) the call still works with the screen off, but the island can't show. */
     private void pedirAvisos() {
-        if (pedidoAviso || android.os.Build.VERSION.SDK_INT < 33) return;
+        if (pedidoAviso || android.os.Build.VERSION.SDK_INT < 33 || isFinishing()) return;
         pedidoAviso = true;
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, ASK_NOTIFY);
@@ -361,21 +422,22 @@ public class MainActivity extends Activity {
 
     /**
      * The page tells the phone when a call opens, changes or ends (src/lib/native-call.ts). Only the owner's server may:
-     * every call checks the address the window shows now.
+     * every call checks the address the page shows now. Static: the page may outlive the window that made it.
      */
-    private final class Ponte {
+    private static final class Ponte {
         @JavascriptInterface
         public void ligacao(String json) {
-            runOnUiThread(() -> {
-                if (!daPagina()) return;
+            principal.post(() -> {
+                if (!daPagina() || app == null) return;
                 try {
                     JSONObject j = new JSONObject(json);
                     String titulo = j.optString("titulo", "IA-CHAT");
                     if (titulo.length() > 60) titulo = titulo.substring(0, 60);
                     String texto = j.optString("texto", "");
                     if (texto.length() > 140) texto = texto.substring(0, 140);
-                    pedirAvisos();
-                    Ligacao.mostrar(MainActivity.this, titulo, texto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
+                    MainActivity tela = atual.get();
+                    if (tela != null) tela.pedirAvisos();
+                    Ligacao.mostrar(app, titulo, texto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
                 } catch (Exception ignorado) {
                 }
             });
@@ -384,10 +446,11 @@ public class MainActivity extends Activity {
         /** The page's ground (its theme): the strips by the clock and under the page take the same color. */
         @JavascriptInterface
         public void cor(String hex) {
-            runOnUiThread(() -> {
-                if (!daPagina() || hex == null || !hex.matches("#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}")) return;
+            principal.post(() -> {
+                MainActivity tela = atual.get();
+                if (!daPagina() || tela == null || hex == null || !hex.matches("#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}")) return;
                 try {
-                    pintarFaixas(Color.parseColor(hex.length() == 4
+                    tela.pintarFaixas(Color.parseColor(hex.length() == 4
                         ? "#" + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2) + hex.charAt(3) + hex.charAt(3)
                         : hex));
                 } catch (RuntimeException ignorado) {
@@ -397,20 +460,31 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void fim() {
-            runOnUiThread(() -> {
-                if (daPagina()) Ligacao.parar(MainActivity.this);
+            principal.post(() -> {
+                if (!daPagina()) return;
+                if (app != null) Ligacao.parar(app);
+                // The call is over and no window shows the page: let it go, nothing stays in memory.
+                if (atual.get() == null) soltarPagina();
             });
         }
 
-        private boolean daPagina() {
-            String url = web == null ? null : web.getUrl();
-            return url != null && sameServer(Uri.parse(url));
+        private static boolean daPagina() {
+            String url = pagina == null ? null : pagina.getUrl();
+            return url != null && doServidor(Uri.parse(url));
         }
     }
 
     @Override
     protected void onDestroy() {
-        closeWeb();
+        if (atual.get() == this) atual = new WeakReference<>(null);
+        if (pagina != null && pagina == web && Ligacao.ativa()) {
+            // The window closes during a call: the page and the call go on behind the island.
+            if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+            paginaContexto.setBaseContext(getApplicationContext());
+            web = null;
+        } else if (pagina == web) {
+            closeWeb();
+        }
         super.onDestroy();
     }
 }
