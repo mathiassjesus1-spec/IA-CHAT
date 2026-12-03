@@ -677,3 +677,14 @@ describe("the computer the person types on", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe("the composer shield's Off folders", () => {
+  it("refuses any action in a lent folder set to Off, before reaching the computer", async () => {
+    const broker = new SharedComputers(() => true);
+    const docs = { id: randomUUID(), name: "Docs", write: true };
+    const computer = registration({ folders: [docs] }); broker.register(computer, alice, secret);
+    broker.folderOff = (folderId) => folderId === docs.id;
+    await expect(broker.request({ computer_id: computer.id, action: "read_file", folder_id: docs.id, path: "a.txt" }, alice.person, () => true)).rejects.toThrow(/Off/);
+    broker.close();
+  });
+});

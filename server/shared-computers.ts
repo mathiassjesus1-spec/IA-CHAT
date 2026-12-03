@@ -172,6 +172,8 @@ export class SharedComputers {
   wokeAt: () => number | null = () => null;
   /** On the person's own Cloud, the bots' tool that asks them to turn on what their computer doesn't give now. */
   askTool: string | null = null;
+  /** The composer shield set this lent folder to Off. */
+  folderOff: (folderId: string) => boolean = () => false;
   constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">, copies?: Pick<LentCopies, "away" | "answer">) {
     this.sessionLive = sessionLive; this.lent = lent; this.links = links; this.copies = copies;
   }
@@ -432,6 +434,7 @@ export class SharedComputers {
   /** Another person's computer answers exactly like one that does not exist. */
   async request(operation: Operation, principal: string | null, active: () => boolean, by?: ActingBot | null): Promise<unknown> {
     if (!principal) throw failure("This conversation cannot use a shared computer: only a conversation started by the person who shared it can.", 403);
+    if (operation.folder_id && this.folderOff(operation.folder_id)) throw failure("The person set this folder to Off in the chat's shield: it is out of reach. Don't use it or look for its files another way; if they ask for it, say in one sentence that it is set to Off.", 403);
     const lent = () => this.chosen(principal, operation.computer_id);
     for (const deadline = Date.now() + RECONNECT_WAIT_MS; ;) {
       const known = lent();

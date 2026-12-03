@@ -45,7 +45,6 @@ import { takePointedChips } from "@/lib/pointed-chips";
 import { openPageFor } from "@/lib/open-page";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { ComposerAdvancedTools } from "./ComposerAdvancedTools";
-import { approvalModeFor } from "../../shared/approval-mode";
 import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import {
@@ -73,10 +72,11 @@ import { composerForkOwner, composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SI
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { CallButton } from "./CallView";
 import { GroupCallButton } from "./GroupCallView";
-import { ApprovalChip, ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
+import { ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
 import { PlaceMark } from "./PlaceChip";
 import type { Place } from "@/lib/place";
 import { PhonePlus } from "./PhonePlus";
+import { PermissionShield, usePermissionPlaces } from "./PermissionShield";
 import { useThreadApproval } from "./thread-approval";
 import { useTallPill } from "./composer-wrap";
 import { ComposerReplyStrip } from "./ReplyQuote";
@@ -509,6 +509,7 @@ export function Composer({
   const pinPlace = (surface: Place | null) => modeBot && dispatch({ type: "updateTask", botId: modeBot.id, threadId: modeBot.threadId, patch: { surface } });
   const place = modeBot && !remoteClient && advanced ? { bot: modeBot, task: composerTask, disabled: Boolean(modeBot.busy), onPin: pinPlace } : undefined;
   const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
+  const { places: shieldPlaces, dialogs: shieldDialogs } = usePermissionPlaces();
   const uploadImage = useCallback((file: File) => (placed ? Promise.resolve(null) : uploadDraftImage(draftId, file)), [draftId, placed]);
   const pickFiles = async (picked: FileList | readonly File[] | null) => {
     if (!picked?.length) return; if (placed) return filesThere();
@@ -808,13 +809,13 @@ export function Composer({
               <ComposerPlusMenu onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} />
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal?.on && <GoalToggle {...goal} />}
-              {approvalChoice && profile && bot && approvalModeFor(bot) !== approvalModeFor(profile) && <ApprovalChip choice={approvalChoice} />}
+              {approvalChoice && <PermissionShield choice={approvalChoice} places={shieldPlaces} />}
               {modeBot && <PlaceMark bot={modeBot} task={composerTask} />}
             </div>
           )}
           {/* The phone's + sits inside the message pill, a little smaller, so the row reads as one bar. */}
           {singleRow && !locked && <div className="flex shrink-0 items-center self-end"><PhonePlus quiet="bold" onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined}
-            approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }} callBotId={bot && !group ? bot.id : undefined} place={place} /></div>}
+            approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }} callBotId={bot && !group ? bot.id : undefined} place={place} />{approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />}</div>}
           <MentionTextarea
           wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
           inputRef={inputRef} {...composerFocus}
@@ -983,6 +984,7 @@ export function Composer({
       </div>
       <div className="pointer-events-auto">
       {approvalDialogs}
+      {shieldDialogs}
       </div>
       {threadCommandDialog}
     </div>

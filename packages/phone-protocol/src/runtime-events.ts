@@ -147,6 +147,8 @@ export type RuntimeEvent = RuntimeEventBase &
         /** The files a read tool's ask reads (absolute): a request that reads only the bot's own files is answered
          * without the person. Like `command`, never broadcast. */
         reads?: string[];
+        /** A shared_computer ask (the person's lent PC): its folder and action, for the shield's folder level. Never broadcast. */
+        sharedFolder?: { folderId?: string; action: string };
         choices?: string[];
         /** A provider's structured ask (Claude's AskUserQuestion): the whole
          * set of questions, each with its own options, so the card can offer
