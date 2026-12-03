@@ -15,11 +15,12 @@ const OWN_CHECK_MS = 30_000;
  * `openSettings(id)`: Settings → Servers with that server's computer access open. `local(event)`: the sender is this app's
  * own page in the main window. `page(event)`: the saved server whose page sent it, when that page is the main window's
  * active server (never an id the page names). `screen()`: computer control's state (screen-status.mjs). `allowScreen()`:
- * asks the system for what computer control lacks (macOS's Accessibility and Screen Recording).
+ * asks the system for what computer control lacks (macOS's Accessibility and Screen Recording). `cloudPlaces()`: the
+ * person's home places lent to the Cloud way (lending-target.mjs places): My Cloud, or their own server made home.
  */
 export function installServerLending({ ipcMain, guard, sharing, dialogs, validate, dialog, window, saved, candidate, flag, environments, active = () => null,
   openSettings = () => {}, now = Date.now, t = nativeText.englishText.t, log = () => {}, local = () => false, page = () => null, screen = async () => null,
-  allowScreen = async () => {} }) {
+  allowScreen = async () => {}, cloudPlaces = () => [] }) {
   const checked = new Map();
   /** A server of the person's own: one lent to before as theirs, else asked of the server, at most every 30 s. */
   const own = async env => {
@@ -141,20 +142,32 @@ export function installServerLending({ ipcMain, guard, sharing, dialogs, validat
     log(`lend: adding a folder failed: ${error?.message ?? error}`);
     throw error;
   }));
+  /** What is lent now that still exists: a folder deleted since is left out, so it never stops the new one. */
+  const stillThere = async folders => (await Promise.all((folders ?? []).map(folder => validate([folder], { homeEdits: true }).then(([kept]) => kept ?? null, () => null)))).filter(Boolean);
   const addFolder = async (event, id) => {
     const { env } = target(event, id);
-    // The person's own server, or one lent to by hand under the maintainer flag (as Settings' save does); else it says why.
-    const mine = await requireOwnOrFlag(env);
-    const folder = await dialogs.chooseFolder(t("native.picker.shareFolder"));
+    // The server that is the person's home (My Cloud, or their own server made home) is lent to the Cloud way, as its
+    // automatic lending and Files do; any other server of theirs the way Settings does; else it says why.
+    const home = cloudPlaces().some(place => place.id === env.id);
+    const mine = home || await requireOwnOrFlag(env);
+    const picked = await dialogs.chooseFolder(t("native.picker.shareFolder"));
+    if (!picked) return false;
+    const [folder] = await validate([{ ...picked, write: true }], { homeEdits: true });
     if (!folder) return false;
-    const current = sharing().state(env.id);
-    const lent = current.enabled === true;
-    const grant = { folders: await validate([...(lent ? current.folders ?? [] : []), { ...folder, write: true }], { homeEdits: true }),
-      terminal: lent && current.terminal === true, computer: lent && current.computer === true };
-    if (!(await dialogs.confirmServerAccess(env, grant))) return false;
-    if (mine) await sharing().lendOwn(env, grant, { homeEdits: true });
-    else await sharing().save(env, grant, await sharing().identity(env), { homeEdits: true });
-    log(`lend: folder added for ${env.id}`);
+    if (!(await dialogs.confirmServerAccess(env, { folders: [folder], terminal: false, computer: false }))) return false;
+    if (home) {
+      const state = sharing().cloudState(env);
+      const lent = state.enabled ? await stillThere(state.folders) : [];
+      const kept = state.enabled ? { screen: state.screen === true, internet: state.internet === true, chrome: state.chrome === true, terminal: state.terminal === true } : {};
+      await sharing().saveCloud(env, { folders: [...lent.filter(entry => entry.path !== folder.path), folder], ...kept });
+    } else {
+      const current = sharing().state(env.id);
+      const lent = current.enabled === true ? await stillThere(current.folders) : [];
+      const grant = { folders: [...lent.filter(entry => entry.path !== folder.path), folder], terminal: current.enabled === true && current.terminal === true, computer: current.enabled === true && current.computer === true };
+      if (mine) await sharing().lendOwn(env, grant, { homeEdits: true });
+      else await sharing().save(env, grant, await sharing().identity(env), { homeEdits: true });
+    }
+    log(`lend: folder added for ${env.id}${home ? " (home)" : ""}`);
     return true;
   };
   /** macOS's Accessibility and Screen Recording, the one step the system itself asks for. */

@@ -232,11 +232,12 @@ test("the menu-bar item keeps its Clouds' terminal switch only while a Cloud is 
 });
 
 /** main's channels and popup, with this desktop's lending and native dialogs stood in for. */
-function mainLending({ response = 1, own = true, flag = false, offer, refusal = "shared", openSettings = () => {}, chosen = null, confirm = true, screen = async () => ({ ready: true, lent: true, reason: null, fix: null }), now = () => 1_000 } = {}) {
+function mainLending({ response = 1, own = true, flag = false, offer, refusal = "shared", openSettings = () => {}, chosen = null, confirm = true, home = false, homeLent = null, screen = async () => ({ ready: true, lent: true, reason: null, fix: null }), now = () => 1_000 } = {}) {
   const handlers = new Map(), calls = { lent: [], declined: [], saved: [], revoked: [], boxes: [] };
   const win = { isDestroyed: () => false, webContents: { getURL: () => `${GARAGE}/` } };
   const info = { sessionId: randomUUID(), environmentId: randomUUID() };
   const records = {};
+  let cloudRecord = homeLent ?? { enabled: false, folders: [], screen: false, terminal: false };
   const controller = {
     state: id => records[id] ?? { enabled: false, folders: [], terminal: false, computer: false },
     ownServer: async () => (own ? info : null),
@@ -245,15 +246,16 @@ function mainLending({ response = 1, own = true, flag = false, offer, refusal = 
     lendOwn: async (env, grant) => { calls.lent.push([env.id, grant]); records[env.id] = { enabled: true, own: true, ...grant }; return records[env.id]; },
     declineOwn: (env, seen) => { calls.declined.push([env.id, seen]); },
     revoke: env => { calls.revoked.push(env.id); records[env.id] = { ...records[env.id], enabled: false }; return records[env.id]; },
+    cloudState: () => cloudRecord, saveCloud: async (env, input) => { calls.cloudSaved = [...(calls.cloudSaved ?? []), [env.id, input]]; cloudRecord = { enabled: true, ...input }; return cloudRecord; },
     identity: async () => info, save: async (env, grant) => { calls.saved.push([env.id, grant]); return {}; }, observe: async () => info, decline: () => {}, activity: () => [],
   };
   const dialog = { showMessageBox: async (...args) => { calls.boxes.push(args.at(-1)); return { response }; } };
   const lending = installServerLending({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: (_channel, handler) => handler, sharing: () => controller,
-    dialogs: { chooseFolder: async title => { calls.picked = title; return chosen; }, confirmServerAccess: async (_env, grant) => { calls.confirmed = grant; return confirm; } }, validate: async folders => folders ?? [], dialog, window: () => win,
+    dialogs: { chooseFolder: async title => { calls.picked = title; return typeof chosen === "function" ? chosen() : chosen; }, confirmServerAccess: async (_env, grant) => { calls.confirmed = grant; return confirm; } }, validate: async folders => folders ?? [], dialog, window: () => win,
     saved: id => { if (id !== garage.id) throw new Error("unknown"); return garage; }, candidate: env => !env.cloud && !env.team && !env.home, flag: async () => flag,
     environments: () => [garage, { id: "acme", name: "Acme", origin: "https://omb-t-acme.fly.dev", team: { id: "t" } }], active: () => garage, openSettings,
     // This app's own page sends an empty event here; the server's own page sends { page: env }.
-    local: event => !event?.page && !event?.other, page: event => event?.page ?? null, screen, allowScreen: async () => { calls.allowScreen = (calls.allowScreen ?? 0) + 1; }, now });
+    local: event => !event?.page && !event?.other, page: event => event?.page ?? null, screen, allowScreen: async () => { calls.allowScreen = (calls.allowScreen ?? 0) + 1; }, now, cloudPlaces: () => (home ? [garage] : []) });
   return { handlers, calls, lending, win, info };
 }
 
@@ -382,13 +384,25 @@ test("the shield's Add a folder from your PC opens main's folder picker and lend
   assert.ok(fresh.calls.picked, "main's own picker opened");
   assert.deepEqual(fresh.calls.lent, [["garage", { folders: [{ ...folder, write: true }], terminal: false, computer: false }]], "nothing else is lent with it");
 
-  const page = mainLending({ response: 0, chosen: folder });
+  const second = { id: randomUUID(), path: "/home/m/Loja", write: false };
+  const picks = [folder, second, folder];
+  const page = mainLending({ response: 0, chosen: () => picks.shift() });
   await page.handlers.get("lend:set")({ page: garage }, null, true);
   await page.handlers.get("lend:add-folder")({ page: garage }, "acme");
   assert.deepEqual(page.calls.lent.at(-1), ["garage", { folders: [{ ...folder, write: true }], terminal: false, computer: true }], "the page's own server, keeping the screen");
-  page.calls.lent.length = 0;
   await page.handlers.get("lend:add-folder")({ page: garage }, null);
-  assert.equal(page.calls.lent.at(-1)[1].folders.length, 2, "what was lent before is kept (the real validate drops a repeat)");
+  assert.deepEqual(page.calls.lent.at(-1)[1].folders.map(entry => entry.path), ["/home/m/Fotos", "/home/m/Loja"], "added beside the folder lent before");
+  await page.handlers.get("lend:add-folder")({ page: garage }, null);
+  assert.deepEqual(page.calls.lent.at(-1)[1].folders.map(entry => entry.path), ["/home/m/Loja", "/home/m/Fotos"], "a folder picked again is lent once");
+
+  // His own server made home is lent the Cloud way: the folder joins what is lent there, keeping the screen and terminal.
+  const before = { id: randomUUID(), path: "C:/Users/Mathi", write: true, home: true };
+  const homeLent = mainLending({ own: false, home: true, chosen: second, homeLent: { enabled: true, folders: [before], screen: true, internet: false, chrome: false, terminal: true } });
+  assert.equal(await homeLent.handlers.get("lend:add-folder")({ page: garage }, null), true, "no maintainer flag needed for his home");
+  assert.deepEqual(homeLent.calls.cloudSaved, [["garage", { folders: [before, { ...second, write: true }], screen: true, internet: false, chrome: false, terminal: true }]]);
+  assert.deepEqual(homeLent.calls.lent, []);
+  assert.deepEqual(homeLent.calls.saved, []);
+  assert.deepEqual(homeLent.calls.confirmed, { folders: [{ ...second, write: true }], terminal: false, computer: false }, "the warning is about the new folder only");
 
   const cancelled = mainLending({ chosen: null });
   assert.equal(await cancelled.handlers.get("lend:add-folder")({}, "garage"), false);
@@ -455,6 +469,7 @@ test("on, its apps and screen as the system allows them: macOS asks for its two 
 test("main wires the switch's senders as tested here: this app's own page, or the main frame of the active server's page", async () => {
   const main = await readFile(new URL("./main.mjs", import.meta.url), "utf8");
   assert.match(main, /installServerLending\(\{[\s\S]{0,1500}?local: event => cloudPageAsking\(event\) === "local"/);
+  assert.match(main, /installServerLending\(\{[\s\S]{0,1500}?cloudPlaces: \(\) => lendingTarget\.places\(\)/, "his home is lent the Cloud way");
   assert.match(main, /page: event => \{ const env = activeEnvironment\(environmentsState\); return env\?\.origin && env\.kind !== "local" && activePageOrigin\(event\) === env\.origin \? env : null; \}/);
   // activePageOrigin is cloudPageSenderAllowed for the active origin: only the window's main frame, on that origin.
   const mainFrame = { url: `${GARAGE}/chat` }, contents = { mainFrame };
