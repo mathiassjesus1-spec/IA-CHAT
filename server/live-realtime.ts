@@ -20,8 +20,8 @@ export const REALTIME_MODELS = ["gpt-realtime-2.1", "gpt-realtime-mini"] as cons
 export const REALTIME_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] as const;
 const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const CREATE_TIMEOUT_MS = 20_000;
-/** How long a delegate call waits for the controller's first word on it; later words arrive as updates. Short: the
- * person hears "I'm on it" in about a second instead of waiting in silence for the bot. */
+/** How long a delegate call waits for the controller's first word on it; later words arrive as updates. The output only
+ * states a fact: what to say, if anything, is the model's choice (he asked for no scripted fillers). */
 const DELEGATE_ANSWER_MS = 1_500;
 /** A tool call can come before the person's words are written; it waits for them this long at most. */
 const HEARD_WAIT_MS = 2_500;
@@ -53,7 +53,6 @@ export function realtimeVoice(voice: string | undefined): string {
 
 /** What the Realtime model is told, after the bot's own persona and delegation policy. */
 const REALTIME_RULES = [
-  "Before calling the delegate tool, say nothing: its result tells you what to say.",
   "Keep every reply to one or two short sentences, about ten seconds. Never read out lists or long text; the full answer stays in the chat.",
   "If you only hear noise, or words that are clearly not meant for you, stay silent.",
 ];
@@ -463,7 +462,7 @@ export class RealtimeSideband implements LiveSocket {
       }
       this.waiting.set(id, setTimeout(() => {
         this.waiting.delete(id);
-        this.answerTool(id, "I am working on it; the result will follow as an update.");
+        this.answerTool(id, "Sent to the bot. Its answer arrives later as an update.");
       }, DELEGATE_ANSWER_MS));
       this.deliver({ type: "session.delegation.created", delegation: { id, target: "client" }, offset_ms: this.clock() });
     }
