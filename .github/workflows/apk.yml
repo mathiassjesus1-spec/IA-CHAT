@@ -1,7 +1,7 @@
 # App Android do IA-CHAT: uma janela para o servidor do dono (mobile/android).
 # Roda só quando mobile/ muda ou quando é pedido à mão. Publica o APK em Releases para baixar no celular.
 # Com os segredos IACHAT_ASSINATURA_B64 (chave .p12 em base64, alias "iachat") e IACHAT_ASSINATURA_SENHA o APK
-# sai assinado e as próximas versões instalam por cima. Sem eles sai o APK de teste: para atualizar, desinstale antes.
+# sai assinado e as próximas versões instalam por cima. Sem eles sai o APK de teste, assinado com a chave fixa de teste do repo (instala por cima também).
 name: APK
 
 on:
@@ -68,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="app-v$VERSAO"
-          NOTA="Baixe o arquivo .apk no celular e abra para instalar. Na primeira vez o app pede o endereço do seu servidor."
+          NOTA="Baixe o arquivo .apk no celular e abra para instalar. O app já abre direto no seu servidor."
           gh release view "$TAG" >/dev/null 2>&1 \
             && gh release upload "$TAG" "IA-CHAT-$VERSAO.apk" --clobber \
             || gh release create "$TAG" "IA-CHAT-$VERSAO.apk" --target "$GITHUB_SHA" --prerelease --title "IA-CHAT para Android $VERSAO" --notes "$NOTA"

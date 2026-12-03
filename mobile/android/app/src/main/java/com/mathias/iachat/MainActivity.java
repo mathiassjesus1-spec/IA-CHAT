@@ -57,8 +57,13 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         setContentView(root);
         server = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, "");
-        if (server.isEmpty()) showAddress(null);
-        else openServer();
+        // The owner's own server comes built in, so the app opens straight to it. The first address (the bare
+        // Tailscale IP over http) can't use the microphone, so it moves to the https name on its own.
+        if (server.isEmpty() || server.startsWith("http://100.108.255.89")) {
+            server = getString(R.string.servidor_padrao);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SERVER, server).apply();
+        }
+        openServer();
     }
 
     /** A full address with a scheme and a host, without a trailing slash; null when it is not one. */

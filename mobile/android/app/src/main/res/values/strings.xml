@@ -3,6 +3,7 @@
     <string name="nome">IA-CHAT</string>
     <string name="titulo">Endereço do seu servidor</string>
     <string name="ajuda">É o endereço que o Tailscale mostra para a sua VPS. O Tailscale precisa estar ligado neste celular.</string>
+    <string name="servidor_padrao">https://srv2232169.tail1a2bb4.ts.net</string>
     <string name="exemplo">https://nome-da-vps.sua-rede.ts.net</string>
     <string name="entrar">Entrar</string>
     <string name="sem_conexao">Não consegui abrir o servidor. Confira se o Tailscale está ligado e se o endereço está certo.</string>
