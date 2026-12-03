@@ -55,12 +55,16 @@ ufw --force enable >/dev/null
 
 passo "Código"
 if [ -d "$FONTE/.git" ]; then
-  git -C "$FONTE" fetch --depth 1 origin "$RAMO" && git -C "$FONTE" reset --hard FETCH_HEAD
+  # A pasta é do usuário maus e o git, rodando como root, recusa mexer nela sem o safe.directory. Antes isso falhava
+  # calado (o && escondia o erro do set -e) e o servidor ficava montando sempre a mesma versão velha.
+  git -c safe.directory="$FONTE" -C "$FONTE" fetch --depth 1 origin "$RAMO"
+  git -c safe.directory="$FONTE" -C "$FONTE" reset --hard FETCH_HEAD
 else
   rm -rf "$FONTE"
   gh repo clone "$REPO" "$FONTE" -- --depth 1 --branch "$RAMO"
 fi
 chown -R $USUARIO:$USUARIO "$FONTE"
+echo "Versão: $(git -c safe.directory="$FONTE" -C "$FONTE" log --oneline -1)"
 
 passo "Montando (leva alguns minutos)"
 sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --install-links --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
