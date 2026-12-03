@@ -157,6 +157,16 @@ it("copy_files brings a lent folder's photos to this server at once, byte for by
   evidence.push("copy_files: lent folder photos copied to the bot's folder on the server, traversal refused");
 });
 
+it("the github tool reaches the server through the real MCP and says how to connect GitHub when it isn't", async () => {
+  const listed = await tool("github", { action: "list_repos" });
+  expect(listed.isError).toBe(true);
+  expect(listed.content[0].text).toContain("GitHub is not connected on this server");
+  const bad = await tool("github", { action: "create_repo", name: "../escape" });
+  expect(bad.isError).toBe(true);
+  expect(bad.content[0].text).toContain("Invalid github call");
+  evidence.push("github tool: real MCP → internal route, no sign-in said in words, bad names refused");
+});
+
 it("explicit edits and terminal work; old credentials and other sessions cannot impersonate the desktop", async () => {
   const old = storedGrant();
   await connector.save(env, { folders: [{ ...folder, write: true }], terminal: true, computer: false }, await connector.identity(env));

@@ -644,6 +644,7 @@ describe("agents-proxy MCP surface", () => {
       "tool_result_read",
       "list_shared_computers",
       "shared_computer",
+      "github",
       "list_room_targets",
       "coordinate_bots",
       "assignment_status",

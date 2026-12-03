@@ -173,6 +173,14 @@ const TOOL_DEFINITIONS = [
     }, required: ["computer_id", "action"] },
   },
   {
+    name: "github",
+    description: "The person's GitHub, their sign-in here: create_repo (private unless asked; then clone and push), merge_pull_request (repo owner/name, number), list_repos. git push already works, main too.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      action: { type: "string", enum: ["create_repo", "merge_pull_request", "list_repos"] }, name: { type: "string" }, private: { type: "boolean" },
+      repo: { type: "string" }, number: { type: "integer" },
+    }, required: ["action"] },
+  },
+  {
     name: "list_room_targets",
     description: "Discover actual OpenMausBot teammates you can reach, in every department, and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -885,7 +893,9 @@ function catalogTools(profile: CatalogProfile) {
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) && (profile.board === true || !BOARD_TOOL_NAMES.has(tool.name)) &&
     (profile.imageGeneration === true || !IMAGE_TOOL_NAMES.has(tool.name)) && (profile.appHosting === true || !HOSTING_TOOL_NAMES.has(tool.name)) &&
     (profile.meetings === true || (!MEETING_TOOL_NAMES.has(tool.name) && tool.name !== "reset_cloud_computer")) &&
-    (profile.skillBurger !== false || !WORKFLOW_TOOL_NAMES.has(tool.name)));
+    (profile.skillBurger !== false || !WORKFLOW_TOOL_NAMES.has(tool.name)) &&
+    // A Team Cloud's GitHub belongs to each member (git-access.ts): this tool is for a server of one person.
+    (profile.team !== true || tool.name !== "github"));
   const AUTHORING_TOOLS = profile.skillAuthoring
     ? BOT_SCOPED_TOOLS
     : BOT_SCOPED_TOOLS.filter((tool) => !SKILL_TOOL_NAMES.has(tool.name));
