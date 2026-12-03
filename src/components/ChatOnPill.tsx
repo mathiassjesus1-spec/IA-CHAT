@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Ear } from "lucide-react";
 import { AudioLines, Mic, MicOff, Pause, Play, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { claimWake, endChatOn, pauseChatOn, setChatOnMuted, startChatOn, useChatOn, watchChatOn } from "@/lib/chat-on";
 import { isLiveCallRunning, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
-import { setWakeEnabled, updateWake, useWake, type WakeBot, type WakeHit } from "@/lib/voice-wake";
+import { setWakeEnabled, updateWake, useWake, type WakeBot, type WakeHit, type WakeStatus } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
 import type { LiveProvider } from "../../shared/wire";
 
@@ -20,7 +20,13 @@ export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
   const wake = useWake();
   const bots = useStoreSelector((state) => state.bots.map((bot): CallableBot => ({ id: bot.id, name: bot.name, threadId: bot.threadId, provider: bot.liveOverride?.provider })), sameBots);
   const provider = useStoreSelector((state) => state.config?.live?.provider);
+  const [otherDevice, setOtherDevice] = useState(false);
   useEffect(() => watchChatOn(), []);
+  useEffect(() => {
+    if (!otherDevice) return;
+    const timer = setTimeout(() => setOtherDevice(false), 6_000);
+    return () => clearTimeout(timer);
+  }, [otherDevice]);
   const botCall = isLiveCallRunning(media.phase);
   const chatBusy = chat.phase === "live" || chat.phase === "starting";
   useEffect(() => {
@@ -28,7 +34,7 @@ export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
     // When the PC and the phone both heard it, only the one that heard it clearest answers.
     const onHit = async (hit: WakeHit, score: number) => {
       if (hit.kind === "chat" && !chat.available) return;
-      if (!(await claimWake(score))) return;
+      if (!(await claimWake(score))) return setOtherDevice(true);
       if (hit.kind === "chat") return void startChatOn();
       const bot = bots.find((candidate) => candidate.id === hit.botId);
       void startLiveCall({ botId: hit.botId, threadId: hit.threadId, provider: bot?.provider ?? provider });
@@ -73,6 +79,7 @@ export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
           </button>
         </div>
         {chat.notice && !iconOnly && <p className="px-1 text-[11px] text-danger">{chat.notice}</p>}
+        {wake.enabled && !wake.notice && !iconOnly && <p className="truncate px-1 text-[11px] text-ink-tertiary" aria-live="polite">{wakeLine(wake.status, wake.heard, chat.elsewhere, otherDevice)}</p>}
         {wake.notice && !iconOnly && <p className="px-1 text-[11px] text-danger">{t(wake.notice === "mic" ? "chatOn.wake.mic" : wake.notice === "model" ? "chatOn.wake.model" : "chatOn.wake.failed")}</p>}
       </div>
     );
@@ -135,6 +142,15 @@ export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
       {chat.notice && <p className="mt-1 text-[11px] text-danger">{chat.notice}</p>}
     </div>
   );
+}
+
+function wakeLine(status: WakeStatus, heard: string, elsewhere: boolean, otherDevice: boolean): string {
+  if (otherDevice) return t("chatOn.wake.otherDevice");
+  if (elsewhere) return t("chatOn.wake.elsewhere");
+  if (status === "loading") return t("chatOn.wake.loading");
+  if (status === "resting") return t("chatOn.wake.resting");
+  if (status === "listening") return heard ? t("chatOn.wake.heard", { text: heard.slice(0, 40) }) : t("chatOn.wake.listening");
+  return t("chatOn.wake.listening");
 }
 
 /** The Chat on icon, alive: its bars move while it is on and quicken while the voice speaks. */

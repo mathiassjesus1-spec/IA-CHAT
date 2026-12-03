@@ -23,7 +23,8 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 
 /**
- * A call (a bot's call or Chat on) with the screen off or the app in the background. Without this foreground service
+ * A call (a bot's call or Chat on) with the screen off or the app in the background, and the voice wake ("Chat on",
+ * "nome on") listening there too. Without this foreground service
  * Android cuts the microphone and may freeze the app. Its notification is the call: the system turns it into the island
  * (HyperOS Super Ilha and the ongoing call chip), with the IA-CHAT mascot, Mute and Hang up.
  *
@@ -37,10 +38,13 @@ import android.os.SystemClock;
  */
 public class Ligacao extends Service {
     static final String CANAL = "iachat-ligacao";
+    static final String CANAL_ESCUTA = "iachat-escuta";
     static final int ID = 4101;
     private static final long MIN_UPDATE_MS = 900;
 
     private static boolean ativa = false;
+    private static boolean escutando = false;
+    private static boolean rodando = false;
     private static String titulo = "IA-CHAT";
     private static String texto = "";
     private static boolean falando = false;
@@ -57,6 +61,42 @@ public class Ligacao extends Service {
 
     static boolean ativa() { return ativa; }
 
+    static boolean escutando() { return escutando; }
+
+    /** The voice wake is on (or off) in the page: the phone keeps listening with the screen off and the window closed. */
+    static void escutar(Context c, boolean ligar) {
+        app = c.getApplicationContext();
+        if (escutando == ligar) return;
+        escutando = ligar;
+        servico();
+    }
+
+    /** Runs the service while a call or the listening is on, and stops it, its locks and its notification when neither is. */
+    private static void servico() {
+        if (app == null) return;
+        if (!ativa && !escutando) {
+            principal.removeCallbacks(atualizarDepois);
+            rodando = false;
+            app.stopService(new Intent(app, Ligacao.class));
+            gerente(app).cancel(ID);
+            return;
+        }
+        if (rodando) {
+            atualizarAgora();
+            if (instancia != null) instancia.segurar();
+            return;
+        }
+        rodando = true;
+        try {
+            Intent i = new Intent(app, Ligacao.class);
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
+        } catch (RuntimeException recusado) {
+            rodando = false;
+        }
+    }
+
+    private static Ligacao instancia;
+
     /** The page says a call is open or changed. Starts the service the first time, then only updates the notification. */
     static void mostrar(Context c, String novoTitulo, String novoTexto, boolean estaFalando, boolean estaMudo, boolean eChatOn) {
         app = c.getApplicationContext();
@@ -69,27 +109,22 @@ public class Ligacao extends Service {
         if (!ativa) {
             desde = System.currentTimeMillis();
             ativa = true;
-            Intent i = new Intent(app, Ligacao.class);
-            try {
-                if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i);
-            } catch (RuntimeException recusado) {
-                ativa = false;
-            }
+            servico();
             return;
         }
-        if (mudouQuem) atualizarAgora();
+        if (!rodando) servico();
+        else if (mudouQuem) atualizarAgora();
         else atualizar();
     }
 
     /** The call ended or paused on the page: nothing stays on. */
     static void parar(Context c) {
-        Context contexto = c.getApplicationContext();
+        app = c.getApplicationContext();
         principal.removeCallbacks(atualizarDepois);
         ativa = false;
         falando = false;
         mudo = false;
-        contexto.stopService(new Intent(contexto, Ligacao.class));
-        gerente(contexto).cancel(ID);
+        servico();
     }
 
     /** Mute or speaking changes often: at most about one update a second, the last state always shown. */
@@ -106,7 +141,7 @@ public class Ligacao extends Service {
     }
 
     private static void atualizarAgora() {
-        if (!ativa || app == null) return;
+        if ((!ativa && !escutando) || app == null) return;
         ultimaAtualizacao = SystemClock.elapsedRealtime();
         try {
             gerente(app).notify(ID, montar(app));
@@ -129,9 +164,34 @@ public class Ligacao extends Service {
         canal.setShowBadge(false);
         canal.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(canal);
+        NotificationChannel escuta = new NotificationChannel(CANAL_ESCUTA, "Chamar pela voz", NotificationManager.IMPORTANCE_LOW);
+        escuta.setDescription("Aparece enquanto o app ouve \"Chat on\" e \"nome on\" com a tela apagada.");
+        escuta.setShowBadge(false);
+        nm.createNotificationChannel(escuta);
+    }
+
+    /** Listening only: a quiet notification, no island (the island is for calls). */
+    private static Notification montarEscuta(Context c) {
+        garantirCanal(c);
+        PendingIntent abrir = PendingIntent.getActivity(c, 43,
+            new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL_ESCUTA) : new Notification.Builder(c);
+        return b.setSmallIcon(R.drawable.ic_stat_bicho)
+            .setColor(0xFF3B82F6)
+            .setContentTitle("Ouvindo")
+            .setContentText("Diga \"Chat on\" ou o nome do bot e \"on\"")
+            .setContentIntent(abrir)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Parar de ouvir",
+                AcaoReceptor.acao(c, AcaoReceptor.PARAR_ESCUTA, 44)).build())
+            .build();
     }
 
     static Notification montar(Context c) {
+        if (!ativa) return montarEscuta(c);
         garantirCanal(c);
         PendingIntent abrir = PendingIntent.getActivity(c, 40,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
@@ -188,7 +248,8 @@ public class Ligacao extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         app = getApplicationContext();
-        if (!ativa) {
+        instancia = this;
+        if (!ativa && !escutando) {
             // Hung up before the service started: leave at once.
             stopSelf();
             return START_NOT_STICKY;
@@ -208,6 +269,7 @@ public class Ligacao extends Service {
                 else startForeground(ID, n);
             } catch (RuntimeException deNovo) {
                 ativa = false;
+                escutando = false;
                 stopSelf();
                 return START_NOT_STICKY;
             }
@@ -217,13 +279,21 @@ public class Ligacao extends Service {
         return START_NOT_STICKY;
     }
 
-    /** With the screen off the phone sleeps: these keep the processor and the Wi-Fi awake only while the call is open. */
+    /**
+     * With the screen off the phone sleeps: the processor stays awake while the call or the listening is on, the Wi-Fi
+     * only during a call.
+     */
     private void segurar() {
         try {
             PowerManager energia = (PowerManager) getSystemService(POWER_SERVICE);
             if (cpu == null) cpu = energia.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "iachat:ligacao");
-            if (!cpu.isHeld()) cpu.acquire(4 * 60 * 60 * 1000L);
+            // No time limit: listening can last all day. onDestroy releases it, and the service ends with the call and the ear.
+            if (!cpu.isHeld()) cpu.acquire();
         } catch (RuntimeException ignorado) {
+        }
+        if (!ativa) {
+            try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (RuntimeException ignorado) { }
+            return;
         }
         try {
             WifiManager w = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
@@ -238,7 +308,8 @@ public class Ligacao extends Service {
     public void onDestroy() {
         try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (RuntimeException ignorado) { }
         try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (RuntimeException ignorado) { }
-        ativa = false;
+        if (instancia == this) instancia = null;
+        rodando = false;
         gerente(this).cancel(ID);
         super.onDestroy();
     }

@@ -12700,5 +12700,11 @@
   "chatOn.wakeListening": "Ouvindo \"nome on\"",
   "chatOn.wake.mic": "O microfone está bloqueado, então chamar pela voz ficou desligado.",
   "chatOn.wake.failed": "Chamar pela voz não conseguiu começar.",
-  "chatOn.wake.model": "O modelo de voz ainda não está no servidor. Rode a atualização do servidor."
+  "chatOn.wake.model": "O modelo de voz ainda não está no servidor. Rode a atualização do servidor.",
+  "chatOn.wake.loading": "Carregando a escuta",
+  "chatOn.wake.listening": "Ouvindo. Diga \"Chat on\"",
+  "chatOn.wake.heard": "Ouvi: \"{text}\"",
+  "chatOn.wake.resting": "Escuta parada durante a ligação",
+  "chatOn.wake.elsewhere": "O Chat on está ligado em outro aparelho",
+  "chatOn.wake.otherDevice": "Outro aparelho respondeu"
 }

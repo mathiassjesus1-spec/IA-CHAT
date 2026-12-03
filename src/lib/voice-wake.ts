@@ -310,10 +310,12 @@ async function recognize(clip: Float32Array, score: number, mine: number): Promi
   });
   if (mine !== generation) return;
   clipsSinceLoad += 1;
+  // What it understood, shown under the button, so a miss can be seen.
+  const said = texts.join(" ").replace(/\[unk\]/g, " ").replace(/\s+/g, " ").trim();
+  if (said) set({ heard: said });
   const hit = wakeMatch(texts, phrases);
   if (hit) {
     lastHit = deps.now();
-    set({ heard: texts[0] ?? "" });
     onHit?.(hit, score);
     restartIdle();
     return;

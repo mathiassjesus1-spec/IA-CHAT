@@ -9,6 +9,7 @@ import android.content.Intent;
 public class AcaoReceptor extends BroadcastReceiver {
     static final String DESLIGAR = "com.mathias.iachat.DESLIGAR";
     static final String MUDO = "com.mathias.iachat.MUDO";
+    static final String PARAR_ESCUTA = "com.mathias.iachat.PARAR_ESCUTA";
 
     static PendingIntent acao(Context c, String nome, int codigo) {
         Intent i = new Intent(c, AcaoReceptor.class).setAction(nome);
@@ -27,5 +28,11 @@ public class AcaoReceptor extends BroadcastReceiver {
         String a = i.getAction();
         if (DESLIGAR.equals(a)) desligar(c);
         else if (MUDO.equals(a)) MainActivity.mandarParaPagina("mudo");
+        else if (PARAR_ESCUTA.equals(a)) {
+            // Stops even if the page doesn't answer; the page turns its ear off too.
+            MainActivity.mandarParaPagina("parar-escuta");
+            Ligacao.escutar(c, false);
+            MainActivity.soltarDepoisSeSemJanela();
+        }
     }
 }

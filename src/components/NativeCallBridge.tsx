@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { pauseChatOn, setChatOnMuted, useChatOn } from "@/lib/chat-on";
 import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@/lib/live-call-media";
 import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo } from "@/lib/native-call";
+import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
 
 const SPEAKING_HOLD_MS = 1_200;
@@ -47,6 +48,18 @@ export function NativeCallBridge() {
     } catch {}
   }, [json]);
 
+  // The ear on: the phone keeps the page listening with the screen off and the window closed. It follows the switch, not
+  // the moment: a call pausing the listening must not make the phone let go of the page.
+  const wake = useWake();
+  const listening = wake.enabled && wake.status !== "failed";
+  useEffect(() => {
+    const bridge = nativeBridge();
+    if (!bridge?.ouvindo) return;
+    try {
+      bridge.ouvindo(listening);
+    } catch {}
+  }, [listening]);
+
   // Mute and Hang up tapped on the island.
   const latest = useRef({ botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted });
   latest.current = { botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted };
@@ -57,6 +70,8 @@ export function NativeCallBridge() {
       if (action === "mudo") {
         if (now.botCall) setLiveMuted(!now.botMuted);
         else if (now.chatOn) setChatOnMuted(!now.chatMuted);
+      } else if (action === "parar-escuta") {
+        setWakeEnabled(false);
       } else if (action === "desligar") {
         if (now.botCall) void hangUpLiveCall();
         else if (now.chatOn) void pauseChatOn();

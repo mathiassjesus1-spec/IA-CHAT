@@ -79,12 +79,21 @@ export async function claimWake(score: number): Promise<boolean> {
   try {
     const { win } = await api<{ win?: unknown }>("/api/live/wake-claim", {
       method: "POST",
-      body: JSON.stringify({ device: chatOnDevice(), score: Math.min(10_000, Math.round(score * 100) / 100) }),
+      // The device in his hand (the app in front) counts more than one he isn't looking at.
+      body: JSON.stringify({ device: chatOnDevice(), score: Math.min(10_000, Math.round(score * (inFront() ? 4 : 1) * 100) / 100) }),
       timeoutMs: 8_000,
     });
     return Boolean(win);
   } catch {
     return true;
+  }
+}
+
+function inFront(): boolean {
+  try {
+    return document.visibilityState === "visible" && document.hasFocus();
+  } catch {
+    return false;
   }
 }
 

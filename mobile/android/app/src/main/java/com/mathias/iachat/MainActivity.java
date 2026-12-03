@@ -195,7 +195,10 @@ public class MainActivity extends Activity {
     /** The page holds the call: without it nothing may stay on. */
     private static void soltarPagina() {
         principal.removeCallbacks(soltarSeSemJanela);
-        if (app != null) Ligacao.parar(app);
+        if (app != null) {
+            Ligacao.escutar(app, false);
+            Ligacao.parar(app);
+        }
         if (pagina == null) return;
         WebView velha = pagina;
         pagina = null;
@@ -210,7 +213,7 @@ public class MainActivity extends Activity {
 
     /** After a Hang up from the island with the window closed: the page goes too, so the microphone can't stay on. */
     private static final Runnable soltarSeSemJanela = () -> {
-        if (atual.get() == null && !Ligacao.ativa()) soltarPagina();
+        if (atual.get() == null && !Ligacao.ativa() && !Ligacao.escutando()) soltarPagina();
     };
 
     static void soltarDepoisSeSemJanela() {
@@ -280,11 +283,23 @@ public class MainActivity extends Activity {
         public void onPermissionRequest(PermissionRequest request) {
             // Only the owner's own server may use the microphone or the camera.
             MainActivity tela = atual.get();
-            if (!doServidor(request.getOrigin()) || tela == null) {
+            if (!doServidor(request.getOrigin())) {
                 request.deny();
                 return;
             }
-            tela.pedirMidia(request);
+            if (tela != null) {
+                tela.pedirMidia(request);
+                return;
+            }
+            // No window (a call by voice with the app closed): only what he already allowed, never a new ask.
+            boolean liberado = app != null;
+            for (String resource : request.getResources()) {
+                String permissao = PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource) ? Manifest.permission.RECORD_AUDIO
+                    : PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource) ? Manifest.permission.CAMERA : null;
+                if (permissao == null || app == null || app.checkSelfPermission(permissao) != PackageManager.PERMISSION_GRANTED) liberado = false;
+            }
+            if (liberado) request.grant(request.getResources());
+            else request.deny();
         }
 
         @Override
@@ -463,8 +478,23 @@ public class MainActivity extends Activity {
             principal.post(() -> {
                 if (!daPagina()) return;
                 if (app != null) Ligacao.parar(app);
-                // The call is over and no window shows the page: let it go, nothing stays in memory.
-                if (atual.get() == null) soltarPagina();
+                // The call is over, nothing listens and no window shows the page: let it go, nothing stays in memory.
+                if (atual.get() == null && !Ligacao.escutando()) soltarPagina();
+            });
+        }
+
+        /** The ear ("chamar pela voz") is listening or not: the phone keeps listening with the window closed. */
+        @JavascriptInterface
+        public void ouvindo(boolean ligado) {
+            principal.post(() -> {
+                if (!daPagina() || app == null) return;
+                Ligacao.escutar(app, ligado);
+                if (ligado) {
+                    MainActivity tela = atual.get();
+                    if (tela != null) tela.pedirAvisos();
+                } else if (atual.get() == null && !Ligacao.ativa()) {
+                    soltarPagina();
+                }
             });
         }
 
@@ -477,8 +507,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (atual.get() == this) atual = new WeakReference<>(null);
-        if (pagina != null && pagina == web && Ligacao.ativa()) {
-            // The window closes during a call: the page and the call go on behind the island.
+        if (pagina != null && pagina == web && (Ligacao.ativa() || Ligacao.escutando())) {
+            // The window closes during a call or while the ear listens: the page goes on behind the notification.
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             paginaContexto.setBaseContext(getApplicationContext());
             web = null;

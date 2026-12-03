@@ -5,6 +5,8 @@
 export interface NativeCallBridge {
   ligacao(json: string): void;
   fim(): void;
+  /** Older apps don't have it. */
+  ouvindo?(on: boolean): void;
 }
 
 export interface NativeCallInfo {
