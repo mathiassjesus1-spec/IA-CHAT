@@ -55,23 +55,22 @@ final class IlhaReal {
     }
 
     /**
-     * The island stays small: the mascot alone (its mouth opens while the voice speaks). The name and the state go in
-     * the open island and the notification. `pic` names the picture shown now (one name per image) and `imagem` is it.
+     * The island stays small, as ZhuLi's (ChatGroup's phone): the bot's own face alone, in the small and the big island.
+     * Tapping it opens the notification with the name, what it does and the buttons. `negocio` is "call" or "agente";
+     * `curto` is one word for Android 16's chip by the clock. `pic` names the picture shown now (one name per image).
      */
-    static Bundle extras(Context c, String titulo, String texto, String pic, Bitmap foto, Botao[] botoes) {
+    static Bundle extras(Context c, String negocio, String titulo, String texto, String curto, String pic, Bitmap foto, Botao[] botoes) {
         Bundle e = new Bundle();
         e.putBoolean("android.requestPromotedOngoing", true);
+        if (curto != null && !curto.isEmpty()) e.putString("android.shortCriticalText", curto);
         try {
             JSONObject imagem = new JSONObject().put("type", 1).put("pic", pic);
-            JSONObject grande = new JSONObject()
-                .put("imageTextInfoLeft", new JSONObject().put("type", 1).put("picInfo", imagem)
-                    .put("textInfo", new JSONObject().put("title", titulo)));
             JSONObject ilha = new JSONObject()
                 .put("islandProperty", 1)
-                .put("bigIslandArea", grande)
+                .put("bigIslandArea", new JSONObject().put("imageTextInfoLeft", new JSONObject().put("type", 1).put("picInfo", imagem)))
                 .put("smallIslandArea", new JSONObject().put("picInfo", imagem));
             JSONObject p = new JSONObject()
-                .put("protocol", 1).put("business", "call").put("updatable", true).put("enableFloat", false).put("islandFirstFloat", false)
+                .put("protocol", 1).put("business", negocio).put("updatable", true).put("enableFloat", false).put("islandFirstFloat", false)
                 .put("ticker", titulo).put("tickerPic", pic).put("aodTitle", titulo).put("aodPic", pic)
                 .put("param_island", ilha)
                 .put("baseInfo", new JSONObject().put("title", titulo).put("content", texto).put("type", 2));

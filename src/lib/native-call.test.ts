@@ -9,11 +9,11 @@ describe("nativeCallInfo", () => {
   });
 
   it("names the bot on its call and follows who speaks", () => {
-    expect(nativeCallInfo({ ...off, botCall: true, botName: "Chief", botSpeaking: true })).toEqual({ titulo: "Chief", texto: "Falando", falando: true, mudo: false, chatOn: false });
+    expect(nativeCallInfo({ ...off, botCall: true, botName: "Chief", botSpeaking: true })).toEqual({ titulo: "Chief", texto: "Falando", falando: true, mudo: false, chatOn: false, curto: "Falando" });
   });
 
   it("shows Chat on, and a muted microphone never shows as speaking", () => {
-    expect(nativeCallInfo({ ...off, chatOn: true, chatMuted: true, chatSpeaking: true })).toEqual({ titulo: "Chat on", texto: "Microfone desligado", falando: false, mudo: true, chatOn: true });
+    expect(nativeCallInfo({ ...off, chatOn: true, chatMuted: true, chatSpeaking: true })).toEqual({ titulo: "Chat on", texto: "Microfone desligado", falando: false, mudo: true, chatOn: true, curto: "Mudo" });
   });
 });
 
@@ -26,34 +26,35 @@ describe("nativeWorkInfo", () => {
 
   it("names the bot working and what it works on, in any of its chats", () => {
     const busy = { name: "Claude", busy: false, activity: "idle", tasks: [{ title: "Chat", busy: false }, { title: "Corrigir a loja", busy: true, activity: "working" }] };
-    expect(nativeWorkInfo(workingBots([idle, busy]), null)).toEqual({ titulo: "Claude trabalhando", texto: "Corrigir a loja" });
+    expect(nativeWorkInfo(workingBots([idle, busy]), null)).toEqual({ titulo: "Claude trabalhando", texto: "Corrigir a loja", nome: "Claude", curto: "Trabalhando" });
   });
 
   it("counts several bots, and puts one asking for approval first", () => {
     const a = { name: "Claude", busy: true };
     const b = { name: "Gemini", busy: true };
     const c = { name: "Codex", busy: true };
-    expect(nativeWorkInfo(workingBots([a, b, c]), null)).toEqual({ titulo: "3 robôs trabalhando", texto: "Claude, Gemini e Codex" });
+    expect(nativeWorkInfo(workingBots([a, b, c]), null)).toEqual({ titulo: "3 robôs trabalhando", texto: "Claude, Gemini e Codex", nome: "3 robôs", curto: "Trabalhando" });
     const asks = { name: "Codex", tasks: [{ title: "Publicar", activity: "waiting-on-you" }] };
-    expect(nativeWorkInfo(workingBots([a, asks]), null)).toEqual({ titulo: "Codex pede aprovação", texto: "Publicar" });
+    expect(nativeWorkInfo(workingBots([a, asks]), null)).toEqual({ titulo: "Codex pede aprovação", texto: "Publicar", nome: "Codex", curto: "Aprovação" });
   });
 
   it("says who finished for a moment once nobody works", () => {
-    expect(nativeWorkInfo([], "Claude")).toEqual({ titulo: "Claude terminou", texto: "" });
+    expect(nativeWorkInfo([], "Claude")).toEqual({ titulo: "Claude terminou", texto: "", nome: "Claude", curto: "Terminou" });
   });
 });
 
 describe("pcIslandState", () => {
   it("shows the call with Mute and Pause for Chat on, Hang up for a bot", () => {
-    const chat = pcIslandState({ titulo: "Chat on", texto: "Ouvindo", falando: true, mudo: false, chatOn: true }, null, false, 7);
-    expect(chat).toEqual({ titulo: "Chat on", texto: "Ouvindo", desde: 7, trabalhando: false, falando: true, botoes: [{ acao: "mudo", rotulo: "Mudo" }, { acao: "desligar", rotulo: "Pausar" }] });
-    const bot = pcIslandState({ titulo: "Pepper", texto: "Microfone desligado", falando: false, mudo: true, chatOn: false }, { titulo: "x trabalhando", texto: "" }, false, 7);
+    const chat = pcIslandState({ titulo: "Chat on", texto: "Ouvindo", falando: true, mudo: false, chatOn: true, curto: "Ouvindo" }, null, false, 7);
+    expect(chat).toEqual({ titulo: "Chat on", nome: "Chat on", selo: "Ouvindo", tipo: "chamada", texto: "Ouvindo", desde: 7, trabalhando: false, falando: true, botoes: [{ acao: "mudo", rotulo: "Mudo" }, { acao: "desligar", rotulo: "Pausar" }] });
+    const bot = pcIslandState({ titulo: "Pepper", texto: "Microfone desligado", falando: false, mudo: true, chatOn: false, curto: "Mudo" }, { titulo: "x trabalhando", texto: "", nome: "x", curto: "Trabalhando" }, false, 7);
+    expect(bot).toMatchObject({ nome: "Pepper", selo: "Mudo", tipo: "mudo" });
     expect(bot?.botoes).toEqual([{ acao: "mudo", rotulo: "Ativar" }, { acao: "desligar", rotulo: "Desligar" }]);
   });
   it("shows work, an approval with Abrir, and a finish with no timer", () => {
-    expect(pcIslandState(null, { titulo: "Pepper trabalhando", texto: "Tema" }, false, 9)).toMatchObject({ trabalhando: true, desde: 9, botoes: [] });
-    expect(pcIslandState(null, { titulo: "Pepper pede aprovação", texto: "Abra para responder" }, true, 9)).toMatchObject({ trabalhando: false, botoes: [{ acao: "abrir", rotulo: "Abrir" }] });
-    expect(pcIslandState(null, { titulo: "Pepper terminou", texto: "" }, false, 9)).toMatchObject({ trabalhando: false, desde: 0, botoes: [] });
+    expect(pcIslandState(null, { titulo: "Pepper trabalhando", texto: "Tema", nome: "Pepper", curto: "Trabalhando" }, false, 9)).toMatchObject({ nome: "Pepper", selo: "Trabalhando", tipo: "trabalhando", trabalhando: true, desde: 9, botoes: [] });
+    expect(pcIslandState(null, { titulo: "Pepper pede aprovação", texto: "Abra para responder", nome: "Pepper", curto: "Aprovação" }, true, 9)).toMatchObject({ tipo: "aprovacao", trabalhando: false, botoes: [{ acao: "abrir", rotulo: "Abrir" }] });
+    expect(pcIslandState(null, { titulo: "Pepper terminou", texto: "", nome: "Pepper", curto: "Terminou" }, false, 9)).toMatchObject({ tipo: "pronto", trabalhando: false, desde: 0, botoes: [] });
     expect(pcIslandState(null, null, false, 9)).toBeNull();
   });
 });
@@ -66,13 +67,12 @@ describe("the bots on the islands during Chat on", () => {
     expect(nativeCallInfo({ ...base, working: [] })?.texto).toBe("Ouvindo");
   });
 
-  it("shows the bots working first (they jump), then the chief and the team, at most 3", () => {
-    expect(islandFaces({ chatOn: true, working: ["tecnoa"], chief: "boss", team: ["boss", "tecnoa", "pepper", "grok"] })).toEqual([
-      { id: "tecnoa", working: true }, { id: "boss", working: false }, { id: "pepper", working: false },
-    ]);
-    expect(islandFaces({ chatOn: true, working: [], chief: "boss", team: ["pepper", "boss"] })).toEqual([{ id: "boss", working: false }, { id: "pepper", working: false }]);
-    expect(islandFaces({ callBot: "pepper", chatOn: false, working: ["tecnoa"], chief: "boss", team: [] })).toEqual([{ id: "pepper", working: false }]);
-    expect(islandFaces({ chatOn: false, working: [], finished: "tecnoa", chief: "boss", team: ["boss"] })).toEqual([{ id: "tecnoa", working: false }]);
+  it("shows only who is really there (ChatGroup's lesson): the bots working first, then the chief who answers Chat on", () => {
+    expect(islandFaces({ chatOn: true, working: ["tecnoa"], chief: "boss" })).toEqual([{ id: "tecnoa", working: true }, { id: "boss", working: false }]);
+    expect(islandFaces({ chatOn: true, working: [], chief: "boss" })).toEqual([{ id: "boss", working: false }]);
+    expect(islandFaces({ chatOn: true, working: ["a", "b", "c", "d"], chief: "boss" })).toHaveLength(3);
+    expect(islandFaces({ callBot: "pepper", chatOn: false, working: ["tecnoa"], chief: "boss" })).toEqual([{ id: "pepper", working: false }]);
+    expect(islandFaces({ chatOn: false, working: [], finished: "tecnoa", chief: "boss" })).toEqual([{ id: "tecnoa", working: false }]);
   });
 
   it("sends the PC island several faces only when there are several", () => {

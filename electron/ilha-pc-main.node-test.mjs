@@ -62,11 +62,12 @@ test("cleanIlhaState keeps only known buttons and plain words", () => {
   const many = cleanIlhaState({ titulo: "Chat on", bichos: [{ rosto: png, trabalhando: true }, { rosto: "javascript:x" }, { rosto: png, trabalhando: "sim" }, { rosto: png }, { rosto: png }] });
   assert.deepEqual(many.bichos, [{ rosto: png, trabalhando: true }, { rosto: png, trabalhando: false }], "at most 3 looked at, only PNGs, a plain yes/no");
   assert.equal(cleanIlhaState({ titulo: "x", bichos: [{ rosto: png }] }).bichos, undefined, "one face is the plain face");
+  assert.deepEqual([cleanIlhaState({ titulo: "Chat on", nome: "Chat on", selo: "Ouvindo", tipo: "chamada" }).selo, cleanIlhaState({ titulo: "x", tipo: "<b>" }).tipo], ["Ouvindo", ""], "plain words, a state from a fixed set");
   assert.deepEqual(clean.botoes, [{ acao: "desligar", rotulo: "Pausar", tipo: "desligar" }, { acao: "mudo", rotulo: "mudo", tipo: "" }]);
 });
 
 test("ilhaBounds centers the pill at the top of a display", () => {
-  assert.deepEqual(ilhaBounds(DISPLAYS[1]), { x: 1920 + (2560 - 560) / 2, y: 0, width: 560, height: 52 });
+  assert.deepEqual(ilhaBounds(DISPLAYS[1]), { x: 1920 + (2560 - 600) / 2, y: 0, width: 600, height: 52 });
 });
 
 test("the page shows a call on the primary monitor, without focus, over everything", async () => {
@@ -82,7 +83,14 @@ test("the page shows a call on the primary monitor, without focus, over everythi
   assert.deepEqual(pill.top, [true, "screen-saver"]);
   assert.equal(pill.visible, true);
   assert.deepEqual(pill.bounds, ilhaBounds(DISPLAYS[0]));
+  assert.equal(pill.ignore, true, "small and out of the way: clicks pass through until the mouse is over it");
+  // The mouse over the pill (only the pill itself may say so): it opens and its buttons take clicks.
+  h.listeners.get("ilha-pc:dentro")({ sender: h.main.webContents }, true);
+  assert.equal(pill.ignore, true);
+  h.listeners.get("ilha-pc:dentro")({ sender: pill.webContents }, true);
   assert.equal(pill.ignore, false, "buttons take clicks");
+  h.listeners.get("ilha-pc:dentro")({ sender: pill.webContents }, false);
+  assert.equal(pill.ignore, true);
   assert.match(pill.webContents.scripts.at(-1), /"titulo":"Chat on"/);
   // Nothing on: it hides.
   await h.handlers.get("ilha-pc:show")(h.page, null);

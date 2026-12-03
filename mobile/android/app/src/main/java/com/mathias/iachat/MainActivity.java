@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
         principal.removeCallbacks(soltarSeSemJanela);
         if (app != null) {
             Ligacao.escutar(app, false);
-            Ligacao.trabalho(app, "", "");
+            Ligacao.trabalho(app, "", "", "");
             Ligacao.parar(app);
         }
         if (pagina == null) return;
@@ -456,7 +456,9 @@ public class MainActivity extends Activity {
                     if (texto.length() > 140) texto = texto.substring(0, 140);
                     MainActivity tela = atual.get();
                     if (tela != null) tela.pedirAvisos();
-                    Ligacao.mostrar(app, titulo, texto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
+                    String curto = j.optString("curto", "");
+                    if (curto.length() > 16) curto = curto.substring(0, 16);
+                    Ligacao.mostrar(app, titulo, texto, curto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
                 } catch (Exception ignorado) {
                 }
             });
@@ -528,17 +530,20 @@ public class MainActivity extends Activity {
                 if (!daPagina() || app == null) return;
                 String titulo = "";
                 String texto = "";
+                String curto = "";
                 try {
                     if (json != null && !json.isEmpty()) {
                         JSONObject j = new JSONObject(json);
                         titulo = j.optString("titulo", "");
                         texto = j.optString("texto", "");
+                        curto = j.optString("curto", "");
                     }
                 } catch (Exception ignorado) {
                 }
                 if (titulo.length() > 60) titulo = titulo.substring(0, 60);
                 if (texto.length() > 140) texto = texto.substring(0, 140);
-                Ligacao.trabalho(app, titulo, texto);
+                if (curto.length() > 16) curto = curto.substring(0, 16);
+                Ligacao.trabalho(app, titulo, texto, curto);
                 if (!titulo.isEmpty()) {
                     MainActivity tela = atual.get();
                     if (tela != null) tela.pedirAvisos();

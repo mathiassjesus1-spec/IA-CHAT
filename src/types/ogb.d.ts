@@ -149,6 +149,10 @@ const __APP_VERSION__: string;
     /** Several bots side by side (Chat on and the bots it set to work): each face, and whether it works now. */
     bichos?: Array<{ rosto: string; trabalhando: boolean }>;
     titulo: string;
+    /** The small pill (ChatGroup's): the face, this short name and the state word; the rest opens on hover. */
+    nome?: string;
+    selo?: string;
+    tipo?: "chamada" | "mudo" | "trabalhando" | "aprovacao" | "pronto";
     texto: string;
     desde: number;
     trabalhando: boolean;

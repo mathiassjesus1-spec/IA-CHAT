@@ -4,7 +4,7 @@ import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@
 import { NATIVE_ACTION_EVENT, islandFaces, nativeBridge, nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "@/lib/native-call";
 import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
-import { faceFromElement, groupFace } from "@/lib/bot-face";
+import { faceFromElement } from "@/lib/bot-face";
 import { BotAvatar } from "./Avatar";
 
 const SPEAKING_HOLD_MS = 1_200;
@@ -90,7 +90,7 @@ export function NativeCallBridge() {
   const workingNow = JSON.parse(workingKey) as ReturnType<typeof workingBots>;
   const bots = useStoreSelector((state) => state.bots);
   const chief = (bots.find((bot) => bot.chiefOfStaff) ?? bots[0])?.id ?? null;
-  const facesKey = JSON.stringify(islandFaces({ callBot: botCall ? media.botId : null, chatOn, working: workingNow.map((bot) => bot.id).filter(Boolean), finished: finished?.id ?? null, chief, team: bots.map((bot) => bot.id) }));
+  const facesKey = JSON.stringify(islandFaces({ callBot: botCall ? media.botId : null, chatOn, working: workingNow.map((bot) => bot.id).filter(Boolean), finished: finished?.id ?? null, chief }));
   const faceList = useMemo(() => (JSON.parse(facesKey) as Array<{ id: string; working: boolean }>).flatMap((face) => {
     const bot = bots.find((one) => one.id === face.id);
     return bot ? [{ bot, working: face.working, key: JSON.stringify([bot.id, bot.color, bot.avatarUrl ?? null, bot.avatarCrop ?? null, bot.mascotBody ?? null, bot.mascotFaceColor ?? null, bot.mascotBodyColor ?? null, bot.mascotMaterial ?? null]) }] : [];
@@ -126,30 +126,23 @@ export function NativeCallBridge() {
   const shown = drawKey ? shownNow : lastFaces.current;
   const facePng = shown?.faces[0]?.rosto ?? null;
   const bichos = shown && shown.faces.length > 1 ? shown.faces : undefined;
-  const faceShownKey = shown?.key ?? "";
-  // The phone's island holds one picture: several bots go in one round picture together.
-  const [phoneFace, setPhoneFace] = useState<{ key: string; png: string } | null>(null);
-  useEffect(() => {
-    if (!shown || shown.faces.length < 2) return;
-    let live = true;
-    void groupFace(shown.faces.map((face) => face.rosto)).then((png) => { if (live && png) setPhoneFace({ key: faceShownKey, png }); });
-    return () => { live = false; };
-    // shown follows faceShownKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [faceShownKey]);
-  const phonePng = shown && shown.faces.length > 1 ? (phoneFace?.key === faceShownKey ? phoneFace.png : null) : facePng;
+  // The phone's island holds one picture: the first bot's own face (who works, else who answers), as ZhuLi does. Never
+  // several squeezed into one: at that size it read as a wrong mascot.
+  const phonePng = facePng;
+  // Named by the picture itself: a new face is a new name, so the island never keeps an old one.
+  const phoneKey = phonePng ? faceName(phonePng) : "";
   useEffect(() => {
     const bridge = nativeBridge();
     if (!bridge?.rosto) return;
     const send = () => {
       try {
-        bridge.rosto!(phonePng ? phonePng.slice(phonePng.indexOf(",") + 1) : "", phonePng ? faceName(faceShownKey) : "");
+        bridge.rosto!(phonePng ? phonePng.slice(phonePng.indexOf(",") + 1) : "", phoneKey);
       } catch {}
     };
     if (phonePng) return send();
     const timer = setTimeout(send, WORK_OFF_MS);
     return () => clearTimeout(timer);
-  }, [phonePng, faceShownKey]);
+  }, [phonePng, phoneKey]);
   useEffect(() => {
     const bridge = nativeBridge();
     if (!bridge?.trabalho) return;

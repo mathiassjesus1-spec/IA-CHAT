@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const WIDTH = 560;
+const WIDTH = 600;
 const HEIGHT = 52;
 const MAX_TEXT = 140;
 
@@ -30,7 +30,9 @@ export function cleanIlhaState(value) {
   const rosto = face(value.rosto);
   // Several bots side by side: at most 3 faces, each a small PNG.
   const bichos = (Array.isArray(value.bichos) ? value.bichos : []).slice(0, 3).flatMap((b) => (b && face(b.rosto) ? [{ rosto: face(b.rosto), trabalhando: b.trabalhando === true }] : []));
-  return { rosto, ...(bichos.length > 1 ? { bichos } : {}), titulo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
+  // The small pill's short name and state word (ChatGroup's): plain words, and a state from a fixed set.
+  const tipo = ["chamada", "mudo", "trabalhando", "aprovacao", "pronto"].includes(value.tipo) ? value.tipo : "";
+  return { rosto, ...(bichos.length > 1 ? { bichos } : {}), titulo, nome: text(value.nome, 40), selo: text(value.selo, 24), tipo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
 }
 
 /** Where the pill goes on a display: centered at the top of its whole area. */
@@ -49,6 +51,8 @@ export function registerIlhaPc({ BrowserWindow, screen, ipcMain, dataDir, mainWi
   let win = null;
   let loaded = false;
   let state = null;
+  // The mouse is over the pill: only then do clicks land on it (it opens and shows its buttons); else they pass through.
+  let inside = false;
   const watched = new WeakSet();
 
   const display = () => {
@@ -88,6 +92,7 @@ export function registerIlhaPc({ BrowserWindow, screen, ipcMain, dataDir, mainWi
     }
     const where = display();
     if (!state || !where) {
+      inside = false;
       if (win && !win.isDestroyed()) {
         win.webContents.executeJavaScript("window.mostrarIlha && window.mostrarIlha(null)").catch(() => {});
         win.hide();
@@ -98,7 +103,7 @@ export function registerIlhaPc({ BrowserWindow, screen, ipcMain, dataDir, mainWi
     // Right after it loads, webContents may still say it is loading: wait for the load itself.
     if (!loaded) return;
     pill.setBounds(ilhaBounds(where));
-    pill.setIgnoreMouseEvents(state.botoes.length === 0, { forward: true });
+    pill.setIgnoreMouseEvents(!inside, { forward: true });
     pill.webContents.executeJavaScript(`window.mostrarIlha(${JSON.stringify(state)})`).catch(() => {});
     if (!pill.isVisible()) pill.showInactive();
   };
@@ -127,6 +132,11 @@ export function registerIlhaPc({ BrowserWindow, screen, ipcMain, dataDir, mainWi
     try { fs.writeFileSync(file, JSON.stringify({ monitor: choice })); } catch {}
     draw();
     return { monitors: monitors(), choice };
+  });
+  ipcMain.on("ilha-pc:dentro", (event, sim) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    inside = sim === true && Boolean(state);
+    win.setIgnoreMouseEvents(!inside, { forward: true });
   });
   // A button on the pill: only its own window may press one, and only an action it shows now.
   ipcMain.on("ilha-pc:tap", (event, acao) => {

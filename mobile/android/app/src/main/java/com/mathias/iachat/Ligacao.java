@@ -4,7 +4,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Person;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +11,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.wifi.WifiManager;
@@ -26,7 +29,7 @@ import android.os.SystemClock;
  * A call (a bot's call or Chat on) with the screen off or the app in the background, and the voice wake ("Chat on",
  * "nome on") listening there too. Without this foreground service
  * Android cuts the microphone and may freeze the app. Its notification is the call: the system turns it into the island
- * (HyperOS Super Ilha and the ongoing call chip), with the IA-CHAT mascot, Mute and Hang up.
+ * (HyperOS Super Ilha and the ongoing call chip), with the bot's own face, Mute and Pause (or Hang up).
  *
  * Lessons from ZhuLi and the Central, kept here on purpose:
  * - The island is the system's, drawn from this notification. Never an overlay window that imitates it.
@@ -35,10 +38,16 @@ import android.os.SystemClock;
  * - Each picture has its own name: the system keeps pictures by name, so a reused name shows the old picture.
  * - Mute and Hang up work from the notification without the page: Hang up stops this service at once.
  * - Pause or hang up releases everything: the service, the wake locks and the notification.
+ * - ZhuLi's (ChatGroup's phone) island, copied on purpose: a plain notification with our own buttons, never the system's
+ *   call style (it puts its own hang up there, so "Pausar" never showed, and HyperOS drew it as a text-only call pill);
+ *   the island holds the bot's face alone (small); the name, what it does and the buttons open with a tap.
+ * - The ear alone (no call, no work) is a hidden notification, never on the island; work can be hidden with Ocultar.
  */
 public class Ligacao extends Service {
-    static final String CANAL = "iachat-ligacao";
-    static final String CANAL_ESCUTA = "iachat-escuta";
+    // New names on purpose: a channel's importance can't change once made, so the old loud ones are deleted.
+    static final String CANAL = "iachat-ilha";
+    static final String CANAL_ESCUTA = "iachat-ouvindo";
+    private static final String[] CANAIS_VELHOS = { "iachat-ligacao", "iachat-escuta" };
     static final int ID = 4101;
     private static final long MIN_UPDATE_MS = 900;
 
@@ -47,6 +56,11 @@ public class Ligacao extends Service {
     private static boolean trabalhando = false;
     private static String tituloTrabalho = "";
     private static String textoTrabalho = "";
+    private static String curtoTrabalho = "";
+    /** He tapped Ocultar on the work: it stays off until that work ends, a bot asks for his yes, or another bot starts. */
+    private static boolean trabalhoOculto = false;
+    private static String curto = "";
+    private static Bitmap silhuetaRosto = null;
     private static long desdeTrabalho = 0;
     /** The face of the bot shown now (its own mascot or picture, drawn by the page), and its unique picture name. */
     private static Bitmap rosto = null;
@@ -71,24 +85,38 @@ public class Ligacao extends Service {
     static boolean escutando() { return escutando; }
 
     /** A call, the ear or a bot's work is on: the service, and the page behind it, stay. */
-    static boolean mantem() { return ativa || escutando || trabalhando; }
+    static boolean mantem() { return ativa || escutando || mostraTrabalho(); }
+
+    private static boolean mostraTrabalho() { return trabalhando && !trabalhoOculto; }
 
     /**
      * A bot is working (or asks for approval, or just finished): the island shows it, with no call. An empty title
      * means no bot is working now.
      */
-    static void trabalho(Context c, String novoTitulo, String novoTexto) {
+    static void trabalho(Context c, String novoTitulo, String novoTexto, String novoCurto) {
         app = c.getApplicationContext();
         if (novoTitulo.isEmpty()) {
-            if (!trabalhando) return;
+            boolean estava = mostraTrabalho();
             trabalhando = false;
-            if (ativa) return;
+            trabalhoOculto = false;
+            if (!estava || ativa) return;
             servico();
             return;
         }
         boolean mudou = !novoTitulo.equals(tituloTrabalho) || !novoTexto.equals(textoTrabalho);
+        // Hidden work comes back for what needs him (an approval) or for another bot's work, not for "terminou".
+        if (trabalhoOculto && !novoTitulo.equals(tituloTrabalho) && ("Aprovação".equals(novoCurto) || !"Terminou".equals(novoCurto) && !mesmoBot(novoTitulo, tituloTrabalho))) {
+            trabalhoOculto = false;
+            tituloTrabalho = novoTitulo;
+            textoTrabalho = novoTexto;
+            curtoTrabalho = novoCurto;
+            servico();
+            return;
+        }
         tituloTrabalho = novoTitulo;
         textoTrabalho = novoTexto;
+        curtoTrabalho = novoCurto;
+        if (trabalhoOculto) return;
         if (!trabalhando) {
             trabalhando = true;
             desdeTrabalho = System.currentTimeMillis();
@@ -97,6 +125,19 @@ public class Ligacao extends Service {
         }
         if (!rodando) servico();
         else if (mudou && !ativa) atualizarAgora();
+    }
+
+    private static boolean mesmoBot(String a, String b) {
+        int i = a.indexOf(' '), j = b.indexOf(' ');
+        return i > 0 && j > 0 && a.substring(0, i).equals(b.substring(0, j));
+    }
+
+    /** Ocultar tapped on the work: the notification goes, and the service with it when nothing else needs it. */
+    static void ocultarTrabalho(Context c) {
+        app = c.getApplicationContext();
+        if (!trabalhando || trabalhoOculto) return;
+        trabalhoOculto = true;
+        servico();
     }
 
     /**
@@ -108,6 +149,7 @@ public class Ligacao extends Service {
         if (novo == null ? rosto == null : nome.equals(rostoNome)) return;
         rosto = novo;
         rostoNome = novo == null ? "" : nome;
+        silhuetaRosto = novo == null ? null : silhueta(novo);
         if (rodando && mantem()) atualizarAgora();
     }
 
@@ -155,8 +197,9 @@ public class Ligacao extends Service {
     private static Ligacao instancia;
 
     /** The page says a call is open or changed. Starts the service the first time, then only updates the notification. */
-    static void mostrar(Context c, String novoTitulo, String novoTexto, boolean estaFalando, boolean estaMudo, boolean eChatOn) {
+    static void mostrar(Context c, String novoTitulo, String novoTexto, String novoCurto, boolean estaFalando, boolean estaMudo, boolean eChatOn) {
         app = c.getApplicationContext();
+        curto = novoCurto;
         boolean mudouQuem = !novoTitulo.equals(titulo) || eChatOn != chatOn;
         titulo = novoTitulo;
         texto = novoTexto;
@@ -213,21 +256,26 @@ public class Ligacao extends Service {
     private static void garantirCanal(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = gerente(c);
-        if (nm.getNotificationChannel(CANAL) != null) return;
-        NotificationChannel canal = new NotificationChannel(CANAL, "Ligação", NotificationManager.IMPORTANCE_DEFAULT);
-        canal.setDescription("Aparece enquanto uma ligação ou o Chat on está ligado. Mantém o microfone vivo com a tela apagada.");
+        if (nm.getNotificationChannel(CANAL) != null && nm.getNotificationChannel(CANAL_ESCUTA) != null) return;
+        for (String velho : CANAIS_VELHOS) {
+            try { nm.deleteNotificationChannel(velho); } catch (RuntimeException ignorado) { }
+        }
+        // Quiet, as ZhuLi's: the island and the notification show it, nothing pops over the screen.
+        NotificationChannel canal = new NotificationChannel(CANAL, "Ilha", NotificationManager.IMPORTANCE_LOW);
+        canal.setDescription("A ilha: ligação, Chat on e bots trabalhando. Mantém o microfone vivo com a tela apagada.");
         canal.setSound(null, null);
         canal.enableVibration(false);
         canal.setShowBadge(false);
         canal.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(canal);
-        NotificationChannel escuta = new NotificationChannel(CANAL_ESCUTA, "Chamar pela voz", NotificationManager.IMPORTANCE_LOW);
-        escuta.setDescription("Aparece enquanto o app ouve \"Chat on\" e \"nome on\" com a tela apagada.");
+        // Android needs a notification to keep listening with the screen off: the least visible one (no icon by the clock).
+        NotificationChannel escuta = new NotificationChannel(CANAL_ESCUTA, "Chamar pela voz", NotificationManager.IMPORTANCE_MIN);
+        escuta.setDescription("Fica escondida enquanto o app ouve \"Chat on\" e \"nome on\" com a tela apagada.");
         escuta.setShowBadge(false);
         nm.createNotificationChannel(escuta);
     }
 
-    /** Listening only: a quiet notification, no island (the island is for calls). */
+    /** Listening only: a hidden notification, no island (the island is for calls and work). */
     private static Notification montarEscuta(Context c) {
         garantirCanal(c);
         PendingIntent abrir = PendingIntent.getActivity(c, 43,
@@ -242,6 +290,8 @@ public class Ligacao extends Service {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setPriority(Notification.PRIORITY_MIN)
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Parar de ouvir",
                 AcaoReceptor.acao(c, AcaoReceptor.PARAR_ESCUTA, 44)).build())
             .build();
@@ -258,7 +308,7 @@ public class Ligacao extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int foto = R.drawable.ic_ilha_bicho;
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL) : new Notification.Builder(c);
-        b.setSmallIcon(R.drawable.ic_stat_bicho)
+        b.setSmallIcon(iconePequeno(c))
             .setColor(0xFF3B82F6)
             .setContentTitle(tituloTrabalho)
             .setContentText(textoTrabalho)
@@ -271,7 +321,11 @@ public class Ligacao extends Service {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
-            .addExtras(IlhaReal.extras(c, tituloTrabalho, textoTrabalho, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[0]));
+            .addExtras(IlhaReal.extras(c, "agente", tituloTrabalho, textoTrabalho, curtoTrabalho, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
+                new IlhaReal.Botao("ocultar", "Ocultar", AcaoReceptor.acao(c, AcaoReceptor.OCULTAR, 46)),
+            }));
+        b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Ocultar",
+            AcaoReceptor.acao(c, AcaoReceptor.OCULTAR, 46)).build());
         if (escutando) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Parar de ouvir",
                 AcaoReceptor.acao(c, AcaoReceptor.PARAR_ESCUTA, 44)).build());
@@ -280,7 +334,7 @@ public class Ligacao extends Service {
     }
 
     static Notification montar(Context c) {
-        if (!ativa) return trabalhando ? montarTrabalho(c) : montarEscuta(c);
+        if (!ativa) return mostraTrabalho() ? montarTrabalho(c) : montarEscuta(c);
         garantirCanal(c);
         PendingIntent abrir = PendingIntent.getActivity(c, 40,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
@@ -293,7 +347,7 @@ public class Ligacao extends Service {
         int foto = falando ? R.drawable.ic_ilha_bicho_fala : R.drawable.ic_ilha_bicho;
 
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL) : new Notification.Builder(c);
-        b.setSmallIcon(R.drawable.ic_stat_bicho)
+        b.setSmallIcon(iconePequeno(c))
             .setColor(0xFF3B82F6)
             .setContentTitle(titulo)
             .setContentText(linha)
@@ -306,20 +360,41 @@ public class Ligacao extends Service {
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
-            .addExtras(IlhaReal.extras(c, titulo, linha, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
+            .addExtras(IlhaReal.extras(c, "call", titulo, linha, curto.isEmpty() ? (mudo ? "Mudo" : falando ? "Falando" : "Ouvindo") : curto, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
                 new IlhaReal.Botao("mudo", rotuloMudo, alternarMudo),
                 new IlhaReal.Botao("desligar", rotuloDesligar, desligar),
             }));
-        if (Build.VERSION.SDK_INT >= 31) {
-            // The call style is what the system knows as a call: the chip by the clock and, on HyperOS, the island.
-            Person quem = new Person.Builder().setName(titulo).setIcon(Icon.createWithBitmap(imagem(c, foto))).setImportant(true).build();
-            b.setStyle(Notification.CallStyle.forOngoingCall(quem, desligar));
-            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
-        } else {
-            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
-            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloDesligar, desligar).build());
-        }
+        // Our own buttons, shown as written (ZhuLi): Mudo, and Pausar for Chat on or Desligar for a bot's call.
+        b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
+        b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloDesligar, desligar).build());
         return b.build();
+    }
+
+    /** The icon by the clock: the bot's face in silhouette (ZhuLi), else the app's mascot. */
+    private static Icon iconePequeno(Context c) {
+        return silhuetaRosto != null ? Icon.createWithBitmap(silhuetaRosto) : Icon.createWithResource(c, R.drawable.ic_stat_bicho);
+    }
+
+    /**
+     * The face's shape in white, as the status bar wants. A photo fills its whole circle and would be a plain disc: then
+     * null, and the app's mascot stays.
+     */
+    static Bitmap silhueta(Bitmap foto) {
+        try {
+            int w = foto.getWidth(), h = foto.getHeight();
+            int[] px = new int[w * h];
+            foto.getPixels(px, 0, w, 0, 0, w, h);
+            int cheios = 0;
+            for (int v : px) if ((v >>> 24) > 200) cheios++;
+            if (cheios == 0 || cheios > px.length * 0.7) return null;
+            Bitmap s = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Paint tinta = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            tinta.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+            new Canvas(s).drawBitmap(foto, 0, 0, tinta);
+            return s;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** A picture of the mascot, for places that need a bitmap. */
@@ -360,6 +435,7 @@ public class Ligacao extends Service {
                 ativa = false;
                 escutando = false;
                 trabalhando = false;
+                trabalhoOculto = false;
                 stopSelf();
                 return START_NOT_STICKY;
             }
