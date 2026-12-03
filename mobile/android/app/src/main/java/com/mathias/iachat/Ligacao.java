@@ -247,7 +247,35 @@ public class Ligacao extends Service {
             gerente(app).notify(ID, montar(app));
         } catch (RuntimeException ignorado) {
         }
+        if (girando() && !girarMarcado) {
+            girarMarcado = true;
+            principal.postDelayed(girar, GIRO_MS);
+        }
     }
+
+    // The island has no words (his ask, 2026-12-03): the bot's face, and while a bot works a little ball turning beside
+    // it. The phone draws the island from this notification and can't animate it, so the ball is one character changed a
+    // few times a second, only while a bot works and the screen is on.
+    private static final String[] BOLINHA = { "\u25D0", "\u25D3", "\u25D1", "\u25D2" };
+    private static final long GIRO_MS = 400;
+    private static int quadro = 0;
+    private static boolean girarMarcado = false;
+    private static final Runnable girar = () -> {
+        girarMarcado = false;
+        if (!girando() || app == null) return;
+        quadro = (quadro + 1) % BOLINHA.length;
+        boolean telaAcesa = true;
+        try { telaAcesa = ((PowerManager) app.getSystemService(Context.POWER_SERVICE)).isInteractive(); } catch (RuntimeException ignorado) { }
+        if (telaAcesa) atualizarAgora();
+        else { girarMarcado = true; principal.postDelayed(Ligacao.girar, GIRO_MS * 3); }
+    };
+
+    /** A bot works now: on its own, or while Chat on listens. */
+    private static boolean girando() {
+        return rodando && (ativa ? chatOn && texto.contains(" trabalhando") : mostraTrabalho() && !"Terminou".equals(curtoTrabalho) && !"Aprovação".equals(curtoTrabalho));
+    }
+
+    private static String bolinha() { return girando() ? BOLINHA[quadro] : ""; }
 
     static NotificationManager gerente(Context c) {
         return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -315,13 +343,11 @@ public class Ligacao extends Service {
             .setContentIntent(abrir)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(true)
-            .setWhen(desdeTrabalho)
-            .setUsesChronometer(true)
+            .setShowWhen(false)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
-            .addExtras(IlhaReal.extras(c, "agente", tituloTrabalho, textoTrabalho, curtoTrabalho, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
+            .addExtras(IlhaReal.extras(c, "agente", tituloTrabalho, textoTrabalho, bolinha(), nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
                 new IlhaReal.Botao("ocultar", "Ocultar", AcaoReceptor.acao(c, AcaoReceptor.OCULTAR, 46)),
             }));
         b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Ocultar",
@@ -354,13 +380,11 @@ public class Ligacao extends Service {
             .setContentIntent(abrir)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(true)
-            .setWhen(desde)
-            .setUsesChronometer(true)
+            .setShowWhen(false)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
-            .addExtras(IlhaReal.extras(c, "call", titulo, linha, curto.isEmpty() ? (mudo ? "Mudo" : falando ? "Falando" : "Ouvindo") : curto, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
+            .addExtras(IlhaReal.extras(c, "call", titulo, linha, bolinha(), nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
                 new IlhaReal.Botao("mudo", rotuloMudo, alternarMudo),
                 new IlhaReal.Botao("desligar", rotuloDesligar, desligar),
             }));
