@@ -45,6 +45,8 @@ function serverHears(capabilities: DesktopCapabilities, config: ConfigStatus | n
  * Fish Audio or ElevenLabs), or the desktop app's helper. */
 export function speechBridge(config: ConfigStatus | null | undefined): SpeechBridge | Window["ogb"] {
   const capabilities = desktopCapabilitiesNow();
+  // The server's own Whisper is free and needs nothing on this device, so even the desktop app records and sends it.
+  if (config?.tts?.serverWhisper) return fishSpeech;
   if (!capabilities.dictation.available && openaiHears(config)) return fishSpeech;
   if (capabilities.dictation.available && scribeChosen(config)) return fishSpeech;
   if (capabilities.dictation.available && deepseekHears(config)) return deepseekSpeech;
@@ -86,7 +88,7 @@ export function openaiHears(config: ConfigStatus | null | undefined): boolean {
  * the desktop app on another server) once an OpenAI key is saved: the page records and OpenAI transcribes. Calls keep
  * `listensHere`, so their modes do not change. */
 export function composerHears(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): boolean {
-  return listensHere(capabilities, config) || (!capabilities.dictation.available && openaiHears(config));
+  return Boolean(config?.tts?.serverWhisper) || listensHere(capabilities, config) || (!capabilities.dictation.available && openaiHears(config));
 }
 
 /** Whether speech can be heard here: the engine is there and, through the server, so is a saved key. */

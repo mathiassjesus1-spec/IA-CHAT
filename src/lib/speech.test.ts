@@ -4,7 +4,7 @@ import type { ConfigStatus } from "@/state/store";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
 import { createEndpointer, fishSpeech } from "./fish-speech";
 import { t } from "./i18n";
-import { CALL_ENDPOINT_MS, callSpeechEndNote, fishListeningReady, listensHere, missingListenKey, recordsClips, scribeChosen, speechBridge } from "./speech";
+import { CALL_ENDPOINT_MS, callSpeechEndNote, composerHears, fishListeningReady, listensHere, missingListenKey, recordsClips, scribeChosen, speechBridge } from "./speech";
 
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
   ({ ...initialDesktopCapabilities(), dictation });
@@ -16,6 +16,17 @@ const savedFish = { savedKeys: { fishAudioKey: { configured: true } } } as unkno
 afterEach(() => {
   vi.unstubAllGlobals();
   cacheDesktopCapabilities(initialDesktopCapabilities());
+});
+
+describe("the server's own Whisper", () => {
+  it("gives the desktop app's composer a mic that records and sends to the server, even with Windows dictation there", () => {
+    const ogb = { speechStart: vi.fn() };
+    vi.stubGlobal("window", { ogb });
+    cacheDesktopCapabilities(withDictation(WINDOWS));
+    const config = { tts: { serverWhisper: true } } as unknown as ConfigStatus;
+    expect(speechBridge(config)).toBe(fishSpeech);
+    expect(composerHears(withDictation(WINDOWS), config)).toBe(true);
+  });
 });
 
 describe("speechBridge", () => {
