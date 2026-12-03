@@ -55,7 +55,8 @@ function folderItems(place: ShieldPlace, opens = true): SidebarMenuItem[] {
       heading: opens && index === 0 ? t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name }) : undefined,
       separatorBefore: index === 0,
       label: folder.name,
-      subtitle: folder.readOnly && folder.level !== "off" ? t("shield.readOnly", { level: t(`shield.level.${folder.level}`) }) : t(`shield.level.${folder.level}`),
+      // Where the folder is, in every row: the robot's computer (the server) or his PC.
+      subtitle: t(place.kind === "pc" ? "shield.onPc" : "shield.onServer", { level: folder.readOnly && folder.level !== "off" ? t("shield.readOnly", { level: t(`shield.level.${folder.level}`) }) : t(`shield.level.${folder.level}`) }),
       title: folder.path,
       icon: <LevelIcon size={16} />,
       onSelect: () => {},

@@ -3795,6 +3795,8 @@
   "shield.folders": "Folders",
   "shield.foldersHelp": "What the bots may do in each folder of their computer and of yours. The same as the shield in the chat.",
   "shield.readOnlyShort": "Read only",
+  "shield.onPc": "On your PC · {level}",
+  "shield.onServer": "On the bots' computer · {level}",
   "shield.aria": "Permissions: {mode}",
   "shield.thisChat": "In this chat",
   "shield.pc": "Your PC · {name}",

@@ -3600,6 +3600,8 @@
   "shield.folders": "Pastas",
   "shield.foldersHelp": "O que os robôs podem fazer em cada pasta do computador deles e do seu. É o mesmo do escudo no chat.",
   "shield.readOnlyShort": "Só leitura",
+  "shield.onPc": "No seu PC · {level}",
+  "shield.onServer": "No PC do robô · {level}",
   "shield.aria": "Permissões: {mode}",
   "shield.thisChat": "Neste chat",
   "shield.pc": "Seu PC · {name}",
