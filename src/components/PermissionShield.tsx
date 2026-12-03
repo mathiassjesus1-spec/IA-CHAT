@@ -153,7 +153,15 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
     setView(next);
     window.dispatchEvent(new Event(LEVELS_CHANGED));
   }, []);
-  const choosePc = window.ogb?.lendComputer?.choose;
+  // "Add a folder from your PC": the system folder picker lends it at once (lendComputer.addFolder). An older desktop app
+  // only has `choose`, which opens its Settings instead.
+  const lend = window.ogb?.lendComputer;
+  const choosePc = useMemo(() => lend?.addFolder
+    ? () => void lend.addFolder!(null).then((added) => {
+      // The server hears of the new folder once the PC reconnects with it: read the levels again shortly after.
+      if (added) for (const wait of [800, 2500, 6000]) setTimeout(() => window.dispatchEvent(new Event(LEVELS_CHANGED)), wait);
+    }, () => {})
+    : lend?.choose ? () => void lend.choose!(null).catch(() => false) : undefined, [lend]);
   const places = useMemo<ShieldPlace[]>(() => {
     if (!view) return [];
     const pcs = view.pc.filter((pc) => pc.folders.length || pc.online).map((pc): ShieldPlace => ({
@@ -163,7 +171,7 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
       online: pc.online,
       folders: pc.folders.map((folder) => ({ id: folder.id, name: folder.name, path: folder.name, level: folder.level, readOnly: !folder.write })),
       onSetLevel: (folderId, level) => void send("PUT", { place: "pc", folderId, level }).catch(() => {}),
-      onAdd: choosePc ? () => void choosePc(null).catch(() => false) : undefined,
+      onAdd: choosePc,
     }));
     const server: ShieldPlace = {
       id: "server",

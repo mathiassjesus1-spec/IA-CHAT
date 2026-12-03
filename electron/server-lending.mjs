@@ -133,6 +133,23 @@ export function installServerLending({ ipcMain, guard, sharing, dialogs, validat
     openSettings(env.id);
     return true;
   });
+  /** The shield's "Add a folder from your PC": main's own folder picker (no page can draw or answer it), then that folder is
+   * lent to this server with editing, beside what is lent already. The shield's level for it decides what bots do there.
+   * Lends it even when nothing was lent yet, since picking the folder is the person's answer. Edits on the home folder or
+   * the system drive still get confirmServerAccess's warning first. */
+  ipcMain.handle("lend:add-folder", async (event, id) => {
+    const { env } = target(event, id);
+    if (!(await own(env))) return false;
+    const folder = await dialogs.chooseFolder(t("native.picker.shareFolder"));
+    if (!folder) return false;
+    const current = sharing().state(env.id);
+    const lent = current.enabled === true;
+    const grant = { folders: await validate([...(lent ? current.folders ?? [] : []), { ...folder, write: true }], { homeEdits: true }),
+      terminal: lent && current.terminal === true, computer: lent && current.computer === true };
+    if (!(await dialogs.confirmServerAccess(env, grant))) return false;
+    await sharing().lendOwn(env, grant, { homeEdits: true });
+    return true;
+  });
   /** macOS's Accessibility and Screen Recording, the one step the system itself asks for. */
   ipcMain.handle("lend:allow-screen", async (event, id) => {
     const { env } = target(event, id);

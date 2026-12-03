@@ -353,6 +353,8 @@ const __APP_VERSION__: string;
         allowScreen(id: string | null): Promise<DesktopLendView>;
         /** Opens This computer's Settings with that server's folders and terminal, once it is lent; false when it isn't. */
         choose?(id: string | null): Promise<boolean>;
+        /** Opens the system folder picker and lends the chosen folder (with editing) to that server; false when cancelled. */
+        addFolder?(id: string | null): Promise<boolean>;
         /** The add form's switch (this app's own page only): lend to the server about to be paired at `address` if it
          * turns out to be the person's own. */
         wish?(address: string, on: boolean): Promise<boolean>;

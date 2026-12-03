@@ -232,7 +232,7 @@ test("the menu-bar item keeps its Clouds' terminal switch only while a Cloud is 
 });
 
 /** main's channels and popup, with this desktop's lending and native dialogs stood in for. */
-function mainLending({ response = 1, own = true, flag = false, offer, refusal = "shared", openSettings = () => {}, screen = async () => ({ ready: true, lent: true, reason: null, fix: null }), now = () => 1_000 } = {}) {
+function mainLending({ response = 1, own = true, flag = false, offer, refusal = "shared", openSettings = () => {}, chosen = null, confirm = true, screen = async () => ({ ready: true, lent: true, reason: null, fix: null }), now = () => 1_000 } = {}) {
   const handlers = new Map(), calls = { lent: [], declined: [], saved: [], revoked: [], boxes: [] };
   const win = { isDestroyed: () => false, webContents: { getURL: () => `${GARAGE}/` } };
   const info = { sessionId: randomUUID(), environmentId: randomUUID() };
@@ -249,7 +249,7 @@ function mainLending({ response = 1, own = true, flag = false, offer, refusal = 
   };
   const dialog = { showMessageBox: async (...args) => { calls.boxes.push(args.at(-1)); return { response }; } };
   const lending = installServerLending({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, guard: (_channel, handler) => handler, sharing: () => controller,
-    dialogs: { chooseFolder: async () => null, confirmServerAccess: async () => true }, validate: async folders => folders ?? [], dialog, window: () => win,
+    dialogs: { chooseFolder: async title => { calls.picked = title; return chosen; }, confirmServerAccess: async (_env, grant) => { calls.confirmed = grant; return confirm; } }, validate: async folders => folders ?? [], dialog, window: () => win,
     saved: id => { if (id !== garage.id) throw new Error("unknown"); return garage; }, candidate: env => !env.cloud && !env.team && !env.home, flag: async () => flag,
     environments: () => [garage, { id: "acme", name: "Acme", origin: "https://omb-t-acme.fly.dev", team: { id: "t" } }], active: () => garage, openSettings,
     // This app's own page sends an empty event here; the server's own page sends { page: env }.
@@ -373,6 +373,33 @@ test("Choose what it can use on a server's own page opens This computer's Settin
   const notOwn = mainLending({ own: false, openSettings: id => opened.push(id) });
   assert.equal(await notOwn.handlers.get("lend:choose")({ page: garage }, null), false);
   assert.deepEqual(opened, ["garage"]);
+});
+
+test("the shield's Add a folder from your PC opens main's folder picker and lends that folder with editing, beside what is lent", async () => {
+  const folder = { id: randomUUID(), path: "/home/m/Fotos", write: false };
+  const fresh = mainLending({ chosen: folder });
+  assert.equal(await fresh.handlers.get("lend:add-folder")({}, "garage"), true);
+  assert.ok(fresh.calls.picked, "main's own picker opened");
+  assert.deepEqual(fresh.calls.lent, [["garage", { folders: [{ ...folder, write: true }], terminal: false, computer: false }]], "nothing else is lent with it");
+
+  const page = mainLending({ response: 0, chosen: folder });
+  await page.handlers.get("lend:set")({ page: garage }, null, true);
+  await page.handlers.get("lend:add-folder")({ page: garage }, "acme");
+  assert.deepEqual(page.calls.lent.at(-1), ["garage", { folders: [{ ...folder, write: true }], terminal: false, computer: true }], "the page's own server, keeping the screen");
+  page.calls.lent.length = 0;
+  await page.handlers.get("lend:add-folder")({ page: garage }, null);
+  assert.equal(page.calls.lent.at(-1)[1].folders.length, 2, "what was lent before is kept (the real validate drops a repeat)");
+
+  const cancelled = mainLending({ chosen: null });
+  assert.equal(await cancelled.handlers.get("lend:add-folder")({}, "garage"), false);
+  assert.deepEqual(cancelled.calls.lent, []);
+  const declined = mainLending({ chosen: folder, confirm: false });
+  assert.equal(await declined.handlers.get("lend:add-folder")({}, "garage"), false, "the home-folder warning said no");
+  assert.deepEqual(declined.calls.lent, []);
+  const notOwn = mainLending({ own: false, chosen: folder });
+  assert.equal(await notOwn.handlers.get("lend:add-folder")({}, "garage"), false);
+  assert.equal(notOwn.calls.picked, undefined, "no picker for a server that isn't the person's own");
+  await assert.rejects(fresh.handlers.get("lend:add-folder")({ page: null, other: true }, "garage"), /main desktop window/);
 });
 
 test("a server that can't be lent to says why in one word; a Cloud or team never asks the server", async () => {
