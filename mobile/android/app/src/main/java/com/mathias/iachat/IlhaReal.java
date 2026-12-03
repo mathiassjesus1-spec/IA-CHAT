@@ -3,6 +3,7 @@ package com.mathias.iachat;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
@@ -55,13 +56,12 @@ final class IlhaReal {
 
     /**
      * The island stays small: the mascot alone (its mouth opens while the voice speaks). The name and the state go in
-     * the open island and the notification. `foto` is the drawable shown now; each one has its own picture name.
+     * the open island and the notification. `pic` names the picture shown now (one name per image) and `imagem` is it.
      */
-    static Bundle extras(Context c, String titulo, String texto, int foto, Botao[] botoes) {
+    static Bundle extras(Context c, String titulo, String texto, String pic, Bitmap foto, Botao[] botoes) {
         Bundle e = new Bundle();
         e.putBoolean("android.requestPromotedOngoing", true);
         try {
-            String pic = "miui.focus.pic_" + c.getResources().getResourceEntryName(foto);
             JSONObject imagem = new JSONObject().put("type", 1).put("pic", pic);
             JSONObject grande = new JSONObject()
                 .put("imageTextInfoLeft", new JSONObject().put("type", 1).put("picInfo", imagem)
@@ -88,7 +88,7 @@ final class IlhaReal {
             }
             e.putString("miui.focus.param", new JSONObject().put("param_v2", p).toString());
             Bundle fotos = new Bundle();
-            fotos.putParcelable(pic, Icon.createWithBitmap(Ligacao.desenhar(c, foto)));
+            fotos.putParcelable(pic, Icon.createWithBitmap(foto));
             e.putBundle("miui.focus.pics", fotos);
         } catch (Exception ignorado) {
         }

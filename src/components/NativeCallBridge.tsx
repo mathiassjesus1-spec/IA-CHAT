@@ -4,6 +4,8 @@ import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@
 import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "@/lib/native-call";
 import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
+import { faceFromElement } from "@/lib/bot-face";
+import { BotAvatar } from "./Avatar";
 
 const SPEAKING_HOLD_MS = 1_200;
 /** How long "X terminou" stays on the island; it also keeps the page up while a finished result wakes Chat on. */
@@ -65,11 +67,11 @@ export function NativeCallBridge() {
 
   // A bot working shows on the island too, with no call, and keeps the page up with the window closed.
   const workingKey = useStoreSelector((state) => JSON.stringify(workingBots(state.bots)));
-  const [finished, setFinished] = useState<string | null>(null);
-  const before = useRef<string[]>([]);
+  const [finished, setFinished] = useState<{ id: string; name: string } | null>(null);
+  const before = useRef<Array<{ id: string; name: string }>>([]);
   useEffect(() => {
-    const now = (JSON.parse(workingKey) as ReturnType<typeof workingBots>).map((bot) => bot.name);
-    const gone = before.current.filter((name) => !now.includes(name));
+    const now = (JSON.parse(workingKey) as ReturnType<typeof workingBots>).map((bot) => ({ id: bot.id, name: bot.name }));
+    const gone = before.current.filter((bot) => !now.some((one) => one.name === bot.name));
     before.current = now;
     if (now.length) setFinished(null);
     else if (gone.length) setFinished(gone.at(-1)!);
@@ -79,8 +81,42 @@ export function NativeCallBridge() {
     const timer = setTimeout(() => setFinished(null), FINISHED_MS);
     return () => clearTimeout(timer);
   }, [finished]);
-  const work = nativeWorkInfo(JSON.parse(workingKey) as ReturnType<typeof workingBots>, finished);
+  const work = nativeWorkInfo(JSON.parse(workingKey) as ReturnType<typeof workingBots>, finished?.name ?? null);
   const workJson = work ? JSON.stringify(work) : "";
+
+  // Whose face the islands show (ChatGroup's lesson: the bot's own face, never a generic one): the bot on the call,
+  // the chief of staff for Chat on, else the bot working, asking or just done.
+  const workingNow = JSON.parse(workingKey) as ReturnType<typeof workingBots>;
+  const faceId = botCall ? media.botId : chatOn ? "chief" : workingNow[0]?.id || finished?.id || "";
+  const faceBot = useStoreSelector((state) => (faceId === "chief" ? state.bots.find((bot) => bot.chiefOfStaff) ?? state.bots[0] : faceId ? state.bots.find((bot) => bot.id === faceId) : undefined));
+  const faceKey = faceBot ? JSON.stringify([faceBot.id, faceBot.color, faceBot.avatarUrl ?? null, faceBot.avatarCrop ?? null, faceBot.mascotBody ?? null, faceBot.mascotFaceColor ?? null, faceBot.mascotBodyColor ?? null, faceBot.mascotMaterial ?? null]) : "";
+  const faceHost = useRef<HTMLSpanElement>(null);
+  const [face, setFace] = useState<{ key: string; png: string } | null>(null);
+  useEffect(() => {
+    if (!faceKey) return;
+    let live = true;
+    // After the hidden avatar below has drawn.
+    const timer = setTimeout(() => void faceFromElement(faceHost.current).then((png) => { if (live && png) setFace({ key: faceKey, png }); }), 60);
+    return () => { live = false; clearTimeout(timer); };
+  }, [faceKey]);
+  // Between "working" and "finished" nobody is shown for a moment: the last face stays, so the island doesn't flicker.
+  const lastFace = useRef<{ key: string; png: string } | null>(null);
+  if (face && face.key === faceKey) lastFace.current = face;
+  const shown = faceKey ? (face && face.key === faceKey ? face : null) : lastFace.current;
+  const facePng = shown?.png ?? null;
+  const faceShownKey = shown?.key ?? "";
+  useEffect(() => {
+    const bridge = nativeBridge();
+    if (!bridge?.rosto) return;
+    const send = () => {
+      try {
+        bridge.rosto!(facePng ? facePng.slice(facePng.indexOf(",") + 1) : "", facePng ? faceName(faceShownKey) : "");
+      } catch {}
+    };
+    if (facePng) return send();
+    const timer = setTimeout(send, WORK_OFF_MS);
+    return () => clearTimeout(timer);
+  }, [facePng, faceShownKey]);
   useEffect(() => {
     const bridge = nativeBridge();
     if (!bridge?.trabalho) return;
@@ -97,12 +133,11 @@ export function NativeCallBridge() {
 
   // The PC app's island: the same call or work, at the top of the monitor he picked. Its timer counts from when what it
   // shows began.
-  const working = JSON.parse(workingKey) as ReturnType<typeof workingBots>;
-  const asks = working[0]?.asks === true;
+  const asks = workingNow[0]?.asks === true;
   const pcKind = info ? `call:${info.chatOn}` : work ? `work:${work.titulo}` : "";
   const pcSince = useRef({ kind: "", at: 0 });
   if (pcSince.current.kind !== pcKind) pcSince.current = { kind: pcKind, at: Date.now() };
-  const pcState = pcIslandState(info, work, asks, pcSince.current.at);
+  const pcState = pcIslandState(info, work, asks, pcSince.current.at, facePng);
   const pcJson = pcState ? JSON.stringify(pcState) : "";
   useEffect(() => {
     const ilha = window.ogb?.ilhaPc;
@@ -134,5 +169,14 @@ export function NativeCallBridge() {
     window.addEventListener(NATIVE_ACTION_EVENT, onAction);
     return () => window.removeEventListener(NATIVE_ACTION_EVENT, onAction);
   }, []);
-  return null;
+  // The face is drawn by the app's own avatar, unseen (on screen, so its frame clock draws the eyes), and copied into a
+  // picture for the islands.
+  return faceBot ? <span ref={faceHost} aria-hidden="true" style={{ position: "fixed", left: 0, top: 0, width: 96, height: 96, opacity: 0, pointerEvents: "none", zIndex: -1 }}><BotAvatar bot={faceBot} size={96} animated={false} /></span> : null;
+}
+
+/** A picture name unique to this face, as the phone's island needs (ZhuLi: one name per image). */
+function faceName(key: string): string {
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  return `rosto_${(hash >>> 0).toString(36)}`;
 }

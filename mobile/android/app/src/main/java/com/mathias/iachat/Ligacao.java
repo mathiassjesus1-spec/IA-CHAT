@@ -48,6 +48,9 @@ public class Ligacao extends Service {
     private static String tituloTrabalho = "";
     private static String textoTrabalho = "";
     private static long desdeTrabalho = 0;
+    /** The face of the bot shown now (its own mascot or picture, drawn by the page), and its unique picture name. */
+    private static Bitmap rosto = null;
+    private static String rostoNome = "";
     private static boolean rodando = false;
     private static String titulo = "IA-CHAT";
     private static String texto = "";
@@ -94,6 +97,27 @@ public class Ligacao extends Service {
         }
         if (!rodando) servico();
         else if (mudou && !ativa) atualizarAgora();
+    }
+
+    /**
+     * The bot's own face for the island and the notification (ChatGroup's lesson: who works, with its own face). Null
+     * goes back to the app's mascot. Each face has its own picture name, so the island never shows a stale one.
+     */
+    static void rosto(Context c, Bitmap novo, String nome) {
+        app = c.getApplicationContext();
+        if (novo == null ? rosto == null : nome.equals(rostoNome)) return;
+        rosto = novo;
+        rostoNome = novo == null ? "" : nome;
+        if (rodando && mantem()) atualizarAgora();
+    }
+
+    /** The picture the island shows now: the bot's face, else the mascot drawable. */
+    static Bitmap imagem(Context c, int recurso) {
+        return rosto != null ? rosto : desenhar(c, recurso);
+    }
+
+    static String nomeImagem(Context c, int recurso) {
+        return "miui.focus.pic_" + (rosto != null ? rostoNome : c.getResources().getResourceEntryName(recurso));
     }
 
     /** The voice wake is on (or off) in the page: the phone keeps listening with the screen off and the window closed. */
@@ -246,8 +270,8 @@ public class Ligacao extends Service {
             .setUsesChronometer(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setLargeIcon(Icon.createWithBitmap(desenhar(c, foto)))
-            .addExtras(IlhaReal.extras(c, tituloTrabalho, textoTrabalho, foto, new IlhaReal.Botao[0]));
+            .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
+            .addExtras(IlhaReal.extras(c, tituloTrabalho, textoTrabalho, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[0]));
         if (escutando) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Parar de ouvir",
                 AcaoReceptor.acao(c, AcaoReceptor.PARAR_ESCUTA, 44)).build());
@@ -281,14 +305,14 @@ public class Ligacao extends Service {
             .setUsesChronometer(true)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setLargeIcon(Icon.createWithBitmap(desenhar(c, foto)))
-            .addExtras(IlhaReal.extras(c, titulo, linha, foto, new IlhaReal.Botao[] {
+            .setLargeIcon(Icon.createWithBitmap(imagem(c, foto)))
+            .addExtras(IlhaReal.extras(c, titulo, linha, nomeImagem(c, foto), imagem(c, foto), new IlhaReal.Botao[] {
                 new IlhaReal.Botao("mudo", rotuloMudo, alternarMudo),
                 new IlhaReal.Botao("desligar", rotuloDesligar, desligar),
             }));
         if (Build.VERSION.SDK_INT >= 31) {
             // The call style is what the system knows as a call: the chip by the clock and, on HyperOS, the island.
-            Person quem = new Person.Builder().setName(titulo).setIcon(Icon.createWithBitmap(desenhar(c, foto))).setImportant(true).build();
+            Person quem = new Person.Builder().setName(titulo).setIcon(Icon.createWithBitmap(imagem(c, foto))).setImportant(true).build();
             b.setStyle(Notification.CallStyle.forOngoingCall(quem, desligar));
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), rotuloMudo, alternarMudo).build());
         } else {

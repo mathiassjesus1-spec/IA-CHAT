@@ -55,6 +55,9 @@ test("cleanIlhaState keeps only known buttons and plain words", () => {
   assert.equal(clean.titulo.length, 60);
   assert.equal(clean.texto, "");
   assert.equal(clean.desde, 0);
+  assert.equal(clean.rosto, "");
+  assert.equal(cleanIlhaState({ titulo: "x", rosto: "data:image/png;base64,iVBORw0KGgo=" }).rosto, "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(cleanIlhaState({ titulo: "x", rosto: "javascript:alert(1)" }).rosto, "");
   assert.deepEqual(clean.botoes, [{ acao: "desligar", rotulo: "Pausar", tipo: "desligar" }, { acao: "mudo", rotulo: "mudo", tipo: "" }]);
 });
 

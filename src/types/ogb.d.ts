@@ -144,6 +144,8 @@ const __APP_VERSION__: string;
 
   /** What the PC island shows (src/lib/native-call.ts pcIslandState). */
   interface PcIslandState {
+    /** The bot's own face, a PNG data URL (src/lib/bot-face.ts). */
+    rosto?: string;
     titulo: string;
     texto: string;
     desde: number;

@@ -9,9 +9,12 @@ export interface NativeCallBridge {
   ouvindo?(on: boolean): void;
   /** A bot's work on the island ({"titulo","texto"}), or "" for none. Apps before 0.3.1 don't have it. */
   trabalho?(json: string): void;
+  /** The bot's face for the island: a PNG in base64 and a name unique to that picture ("" clears it). Apps before 0.3.2 don't have it. */
+  rosto?(base64: string, chave: string): void;
 }
 
 export interface WorkBot {
+  id?: string;
   name: string;
   busy?: boolean;
   activity?: string;
@@ -65,14 +68,14 @@ function state(connecting: boolean, muted: boolean, speaking: boolean): string {
 }
 
 /** The bots working now, each with what it works on; a bot waiting for his approval comes first. */
-export function workingBots(bots: readonly WorkBot[]): Array<{ name: string; task: string; asks: boolean }> {
-  const out: Array<{ name: string; task: string; asks: boolean }> = [];
+export function workingBots(bots: readonly WorkBot[]): Array<{ id: string; name: string; task: string; asks: boolean }> {
+  const out: Array<{ id: string; name: string; task: string; asks: boolean }> = [];
   for (const bot of bots) {
     const tasks = bot.tasks ?? [];
     const asking = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
     const task = tasks.find((one) => one.activity === "waiting-on-you") ?? tasks.find((one) => one.busy || one.activity === "working");
     if (!asking && !bot.busy && !task) continue;
-    out.push({ name: bot.name.trim() || "Bot", task: task?.title?.trim() ?? "", asks: asking });
+    out.push({ id: bot.id ?? "", name: bot.name.trim() || "Bot", task: task?.title?.trim() ?? "", asks: asking });
   }
   return out.sort((a, b) => Number(b.asks) - Number(a.asks));
 }
@@ -94,9 +97,11 @@ function names(list: string[]): string {
  * What the PC island shows: the call on now (with Mute and Hang up, or Pause for Chat on), else a bot asking (with Open),
  * working or just finished. `since` is when what it shows began, for its timer.
  */
-export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo | null, asks: boolean, since: number): PcIslandState | null {
+export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo | null, asks: boolean, since: number, rosto?: string | null): PcIslandState | null {
+  const face = rosto ? { rosto } : {};
   if (call) {
     return {
+      ...face,
       titulo: call.titulo,
       texto: call.texto,
       desde: since,
@@ -110,7 +115,7 @@ export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo 
   }
   if (!work) return null;
   const done = work.titulo.endsWith(" terminou");
-  return { titulo: work.titulo, texto: work.texto, desde: done ? 0 : since, trabalhando: !asks && !done, falando: false, botoes: asks ? [{ acao: "abrir", rotulo: "Abrir" }] : [] };
+  return { ...face, titulo: work.titulo, texto: work.texto, desde: done ? 0 : since, trabalhando: !asks && !done, falando: false, botoes: asks ? [{ acao: "abrir", rotulo: "Abrir" }] : [] };
 }
 
 export const NATIVE_ACTION_EVENT = "iachat-nativo";

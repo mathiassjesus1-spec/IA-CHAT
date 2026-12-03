@@ -12,6 +12,11 @@
   window.mostrarIlha = (estado) => {
     const ilha = $("ilha");
     if (!estado) { ilha.hidden = true; return; }
+    // The bot's own face when the page sent it; the app's mascot only while it hasn't.
+    const rosto = typeof estado.rosto === "string" && estado.rosto.startsWith("data:image/png;base64,") ? estado.rosto : "";
+    if (rosto && $("rosto").getAttribute("src") !== rosto) $("rosto").src = rosto;
+    $("rosto").hidden = !rosto;
+    $("bicho").toggleAttribute("hidden", Boolean(rosto));
     $("titulo").textContent = String(estado.titulo ?? "");
     $("texto").textContent = String(estado.texto ?? "");
     $("texto").hidden = !estado.texto;

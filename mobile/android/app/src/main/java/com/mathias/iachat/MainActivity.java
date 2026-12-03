@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -13,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.content.MutableContextWrapper;
 import android.text.InputType;
+import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -496,6 +499,25 @@ public class MainActivity extends Activity {
                 } else if (atual.get() == null && !Ligacao.mantem()) {
                     soltarPagina();
                 }
+            });
+        }
+
+        /** The face of the bot the island shows: a small PNG in base64 and its unique name, or "" for the app's mascot. */
+        @JavascriptInterface
+        public void rosto(String base64, String chave) {
+            principal.post(() -> {
+                if (!daPagina() || app == null) return;
+                Bitmap foto = null;
+                String nome = chave == null ? "" : chave;
+                if (base64 != null && !base64.isEmpty() && base64.length() <= 400_000 && nome.matches("[a-z0-9_]{1,40}")) {
+                    try {
+                        byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                        foto = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    } catch (Exception ignorado) {
+                        foto = null;
+                    }
+                }
+                Ligacao.rosto(app, foto, nome);
             });
         }
 

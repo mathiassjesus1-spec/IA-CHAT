@@ -25,7 +25,9 @@ export function cleanIlhaState(value) {
     return [{ acao: b.acao, rotulo: text(b.rotulo, 20) || b.acao, tipo: b.acao === "desligar" ? "desligar" : "" }];
   }).slice(0, 2);
   const desde = Number(value.desde);
-  return { titulo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
+  // The bot's own face, drawn by the page: only a small PNG.
+  const rosto = typeof value.rosto === "string" && value.rosto.length <= 300_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value.rosto) ? value.rosto : "";
+  return { rosto, titulo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
 }
 
 /** Where the pill goes on a display: centered at the top of its whole area. */
