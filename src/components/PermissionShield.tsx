@@ -127,6 +127,7 @@ interface LevelsView {
 }
 
 const REFRESH_MS = 30_000;
+const LEVELS_CHANGED = "omb-folder-levels-changed";
 
 /** The computers the shield lists, from the server: the PC's lent folders and this server's folders, with their levels.
  * `dialogs` holds the box that adds a server folder. */
@@ -142,11 +143,14 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
     const timer = setInterval(read, REFRESH_MS);
     const onFocus = () => read();
     window.addEventListener("focus", onFocus);
-    return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", onFocus); };
+    // A change made in the shield shows in the bot's settings at once, and the other way round.
+    window.addEventListener(LEVELS_CHANGED, onFocus);
+    return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", onFocus); window.removeEventListener(LEVELS_CHANGED, onFocus); };
   }, []);
   const send = useCallback(async (method: "PUT" | "POST", body: object) => {
     const next = await api<LevelsView>("/api/folder-levels", { method, body: JSON.stringify(body) });
     setView(next);
+    window.dispatchEvent(new Event(LEVELS_CHANGED));
   }, []);
   const choosePc = window.ogb?.lendComputer?.choose;
   const places = useMemo<ShieldPlace[]>(() => {
@@ -201,4 +205,57 @@ export function usePermissionPlaces(): { places: ShieldPlace[]; dialogs: ReactNo
     />
   );
   return { places, dialogs };
+}
+
+/**
+ * The same folders and levels as the shield, in the bot's settings (Permissions): one list read from and written to the
+ * server, so a change in either place shows in the other.
+ */
+export function FolderLevelsCard() {
+  const { places, dialogs } = usePermissionPlaces();
+  const ordered = [...places.filter((place) => place.kind === "server"), ...places.filter((place) => place.kind === "pc")];
+  if (!ordered.length) return null;
+  return (
+    <div data-folder-levels="" className="rounded-xl bg-card p-4">
+      <div className="text-[15px] font-medium text-ink">{t("shield.folders")}</div>
+      <div className="mt-0.5 text-[13px] text-ink-secondary">{t("shield.foldersHelp")}</div>
+      {ordered.map((place) => (
+        <div key={place.id} className="mt-4">
+          <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-tertiary">
+            {place.kind === "pc" ? <Monitor size={13} aria-hidden="true" /> : <Server size={13} aria-hidden="true" />}
+            {t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name })}
+          </div>
+          {place.folders.map((folder) => (
+            <div key={folder.id} className="mt-2 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate text-[14px] text-ink" title={folder.path}>{folder.name}</div>
+                {folder.readOnly && <div className="text-[12px] text-ink-tertiary">{t("shield.readOnlyShort")}</div>}
+              </div>
+              <div role="radiogroup" aria-label={folder.name} className="inline-flex h-7 shrink-0 rounded-full bg-ink/[0.06] p-0.5">
+                {LEVELS.map(({ level }) => (
+                  <button
+                    key={level}
+                    type="button"
+                    role="radio"
+                    aria-checked={folder.level === level}
+                    title={t(`shield.levelNote.${level}`)}
+                    onClick={() => folder.level !== level && place.onSetLevel(folder.id, level)}
+                    className={cn("h-6 rounded-full px-2.5 text-[13px] transition-colors", folder.level === level ? "bg-ink/[0.12] text-ink" : "text-ink-secondary hover:text-ink")}
+                  >
+                    {t(`shield.level.${level}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {place.onAdd && (
+            <button type="button" onClick={place.onAdd} className="mt-2 flex items-center gap-1.5 text-[13px] text-accent hover:underline">
+              <FolderPlus size={14} aria-hidden="true" />{t(place.kind === "pc" ? "shield.addPc" : "shield.addServer")}
+            </button>
+          )}
+        </div>
+      ))}
+      {dialogs}
+    </div>
+  );
 }

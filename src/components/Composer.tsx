@@ -508,7 +508,7 @@ export function Composer({
   const modeBot = group ? undefined : bot;
   const pinPlace = (surface: Place | null) => modeBot && dispatch({ type: "updateTask", botId: modeBot.id, threadId: modeBot.threadId, patch: { surface } });
   const place = modeBot && !remoteClient && advanced ? { bot: modeBot, task: composerTask, disabled: Boolean(modeBot.busy), onPin: pinPlace } : undefined;
-  const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot);
+  const { choice: approvalChoice, dialogs: approvalDialogs } = useThreadApproval(modeBot, { everywhere: true });
   const { places: shieldPlaces, dialogs: shieldDialogs } = usePermissionPlaces();
   const uploadImage = useCallback((file: File) => (placed ? Promise.resolve(null) : uploadDraftImage(draftId, file)), [draftId, placed]);
   const pickFiles = async (picked: FileList | readonly File[] | null) => {
