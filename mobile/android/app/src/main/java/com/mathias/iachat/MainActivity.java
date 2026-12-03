@@ -332,6 +332,22 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** The strips by the clock and under the page show the window behind the page: same color as the page. */
+    @SuppressWarnings("deprecation")
+    private void pintarFaixas(int cor) {
+        root.setBackgroundColor(cor);
+        getWindow().getDecorView().setBackgroundColor(cor);
+        getWindow().setStatusBarColor(cor);
+        getWindow().setNavigationBarColor(cor);
+        // A light ground needs dark clock and icons, a dark one light ones.
+        double luz = (0.299 * Color.red(cor) + 0.587 * Color.green(cor) + 0.114 * Color.blue(cor)) / 255;
+        int claros = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        if (android.os.Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            getWindow().getInsetsController().setSystemBarsAppearance(luz > 0.6 ? claros : 0, claros);
+        }
+        if (web != null) web.setBackgroundColor(cor);
+    }
+
     private boolean pedidoAviso = false;
 
     /** Without this permission (Android 13+) the call still works with the screen off, but the island can't show. */
@@ -361,6 +377,20 @@ public class MainActivity extends Activity {
                     pedirAvisos();
                     Ligacao.mostrar(MainActivity.this, titulo, texto, j.optBoolean("falando"), j.optBoolean("mudo"), j.optBoolean("chatOn"));
                 } catch (Exception ignorado) {
+                }
+            });
+        }
+
+        /** The page's ground (its theme): the strips by the clock and under the page take the same color. */
+        @JavascriptInterface
+        public void cor(String hex) {
+            runOnUiThread(() -> {
+                if (!daPagina() || hex == null || !hex.matches("#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}")) return;
+                try {
+                    pintarFaixas(Color.parseColor(hex.length() == 4
+                        ? "#" + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2) + hex.charAt(3) + hex.charAt(3)
+                        : hex));
+                } catch (RuntimeException ignorado) {
                 }
             });
         }
