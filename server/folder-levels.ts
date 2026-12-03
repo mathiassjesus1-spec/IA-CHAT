@@ -78,9 +78,10 @@ export class FolderLevels {
     return this.state.pc[folderId] ?? "full";
   }
 
-  /** A server folder's level: "ask" (the conversation's own level) until the person picks one. */
+  /** A server folder's level: free until the person picks one. The robot's own computer can do everything there by
+   * default (the chat's level still applies); a pick only narrows it. */
   server(path: string): FolderLevel {
-    return this.state.server[path] ?? "ask";
+    return this.state.server[path] ?? "full";
   }
 
   setPc(folderId: string, next: FolderLevel): void {
@@ -107,14 +108,19 @@ export class FolderLevels {
     return key;
   }
 
-  /** This server's folders the shield lists: the ones he added and the bots' own working folders. */
-  serverFolders(botFolders: readonly string[]): Array<{ path: string; name: string; level: FolderLevel }> {
-    const paths = [...new Set([...this.state.added, ...botFolders.map(serverFolderKey).filter((key): key is string => key !== null)])];
-    return paths.map((path) => ({ path, name: basename(path) || path, level: this.server(path) }));
+  /** This server's folders the shield lists: the bots' own working folders (named after the bot) and the ones he added. */
+  serverFolders(botFolders: ReadonlyArray<string | { path: string; name: string }>): Array<{ path: string; name: string; level: FolderLevel }> {
+    const named = new Map<string, string>();
+    for (const folder of botFolders) {
+      const key = serverFolderKey(typeof folder === "string" ? folder : folder.path);
+      if (key && !named.has(key)) named.set(key, typeof folder === "string" ? basename(key) || key : folder.name || basename(key) || key);
+    }
+    for (const key of this.state.added) if (!named.has(key)) named.set(key, basename(key) || key);
+    return [...named].map(([path, name]) => ({ path, name, level: this.server(path) }));
   }
 
   /** The server folders with a level picked, for a turn's permission rules. */
-  serverRules(botFolders: readonly string[]): Array<{ path: string; level: FolderLevel }> {
+  serverRules(botFolders: ReadonlyArray<string | { path: string; name: string }>): Array<{ path: string; level: FolderLevel }> {
     return this.serverFolders(botFolders).filter((folder) => Object.hasOwn(this.state.server, folder.path)).map(({ path, level: picked }) => ({ path, level: picked }));
   }
 

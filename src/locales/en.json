@@ -3795,7 +3795,7 @@
   "shield.aria": "Permissions: {mode}",
   "shield.thisChat": "In this chat",
   "shield.pc": "Your PC · {name}",
-  "shield.server": "The bots' computer · {name}",
+  "shield.server": "The bots' computer (server) · {name}",
   "shield.addPc": "Add a folder from this PC",
   "shield.addServer": "Add a folder on the server",
   "shield.level.off": "Off",

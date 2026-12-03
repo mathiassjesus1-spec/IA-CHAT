@@ -8,7 +8,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface FolderLevelRouteDeps {
   levels: FolderLevels;
-  botFolders(): string[];
+  botFolders(): Array<{ path: string; name: string }>;
   computers(auth: RequestAuth): SharedComputerStatus[];
   serverName(): string;
 }

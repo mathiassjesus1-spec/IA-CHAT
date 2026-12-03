@@ -7,10 +7,10 @@ import { claudeFolderPermissions, FolderLevels, pcFolderAsks, serverFolderKey } 
 const file = () => join(mkdtempSync(join(tmpdir(), "omb-levels-")), "folder-levels.json");
 
 describe("folder levels", () => {
-  it("changes nothing until a level is picked: lent folders stay free, server folders follow the chat", () => {
+  it("changes nothing until a level is picked: lent folders and the robot's own folders stay free", () => {
     const levels = new FolderLevels(file());
     expect(levels.pc("f1")).toBe("full");
-    expect(levels.server("/home/maus/projetos")).toBe("ask");
+    expect(levels.server("/home/maus/projetos")).toBe("full");
     expect(levels.serverRules(["/home/maus/projetos"])).toEqual([]);
     expect(levels.pcAsks()).toBe(false);
   });
@@ -24,9 +24,9 @@ describe("folder levels", () => {
     const again = new FolderLevels(path);
     expect(again.pc("f1")).toBe("ask");
     expect(again.pcAsks()).toBe(true);
-    expect(again.serverFolders(["/home/maus/projetos", "/srv/loja"])).toEqual([
+    expect(again.serverFolders([{ path: "/srv/loja", name: "Tecnoa" }, "/home/maus/projetos"])).toEqual([
+      { path: "/srv/loja", name: "Tecnoa", level: "full" },
       { path: "/home/maus/projetos", name: "projetos", level: "full" },
-      { path: "/srv/loja", name: "loja", level: "ask" },
     ]);
     expect(again.serverRules(["/srv/loja"])).toEqual([{ path: "/home/maus/projetos", level: "full" }]);
   });

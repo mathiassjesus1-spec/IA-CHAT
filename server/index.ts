@@ -688,7 +688,7 @@ const sessions = new SessionRegistry({
 }); onConfigSaved(() => sessions.membershipChanged());
 const deviceLinks = new DeviceLinks(); const sharedComputers = new SharedComputers(id => sessions.isLive(id), new LentComputers(join(DATA_DIR, "lent-computers.json")), deviceLinks, lentCopies); sharedComputers.wokeAt = () => cloudPowerNow()?.sleptUntil() ?? null; let startedFromSleep = false;
 const folderLevels = new FolderLevels(join(DATA_DIR, "folder-levels.json")); sharedComputers.folderOff = (folderId) => folderLevels.pc(folderId) === "off";
-const botFolders = () => store.bots.flatMap((bot) => (typeof bot.cwd === "string" && bot.cwd ? [bot.cwd] : []));
+const botFolders = () => store.bots.map((bot) => ({ path: (typeof bot.cwd === "string" && bot.cwd) || workspaceDir(bot.id), name: bot.name }));
 /** The shield's folder levels as a turn's engine rules; nothing while nothing is picked. */
 const folderPermissionsForTurn = (): SendTurnInput["folderPermissions"] => {
   const rules = claudeFolderPermissions(folderLevels.serverRules(botFolders()));

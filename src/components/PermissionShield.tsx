@@ -46,12 +46,13 @@ function tone(mode: ApprovalMode): string {
   return "text-ink-secondary";
 }
 
-function folderItems(place: ShieldPlace): SidebarMenuItem[] {
+/** A place's folders. `opens` false: the place's heading is already above (the robot's PC starts with the chat's level). */
+function folderItems(place: ShieldPlace, opens = true): SidebarMenuItem[] {
   return place.folders.map((folder, index): SidebarMenuItem => {
     const LevelIcon = folder.level === "off" ? FolderLock : FolderOpen;
     return {
       key: `folder:${place.id}:${folder.id}`,
-      heading: index === 0 ? t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name }) : undefined,
+      heading: opens && index === 0 ? t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name }) : undefined,
       separatorBefore: index === 0,
       label: folder.name,
       subtitle: folder.readOnly && folder.level !== "off" ? t("shield.readOnly", { level: t(`shield.level.${folder.level}`) }) : t(`shield.level.${folder.level}`),
@@ -70,7 +71,7 @@ function folderItems(place: ShieldPlace): SidebarMenuItem[] {
     } satisfies SidebarMenuItem;
   }).concat(place.onAdd ? [{
     key: `folder:${place.id}:add`,
-    heading: place.folders.length ? undefined : t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name }),
+    heading: !opens || place.folders.length ? undefined : t(place.kind === "pc" ? "shield.pc" : "shield.server", { name: place.name }),
     separatorBefore: !place.folders.length,
     label: t(place.kind === "pc" ? "shield.addPc" : "shield.addServer"),
     icon: <FolderPlus size={16} />,
@@ -87,10 +88,13 @@ export function PermissionShield({ choice, places, iconOnly = false }: { choice:
   const levels = items.filter((item) => item.key.startsWith("approval:") && item.key !== "approval:allowlist");
   const rest = items.filter((item) => item.key === "approval:allowlist");
   const Icon = current.mode === "full" ? ShieldAlert : current.mode === "ask" ? Shield : ShieldCheck;
+  // Two parts only: the robot's own PC (the server: how it acts in this chat, and its folders), then his PC.
+  const server = places.find((place) => place.kind === "server");
   const menu: SidebarMenuItem[] = [
-    ...levels.map((item, index) => (index === 0 ? { ...item, heading: t("shield.thisChat") } : item)),
-    ...places.flatMap(folderItems),
-    ...rest,
+    ...levels.map((item, index) => (index === 0 ? { ...item, heading: server ? t("shield.server", { name: server.name }) : t("shield.thisChat") } : item)),
+    ...(server ? folderItems(server, false) : []),
+    ...places.filter((place) => place.kind === "pc").flatMap((place) => folderItems(place)),
+    ...rest.map((item) => ({ ...item, separatorBefore: true })),
   ];
   return (
     <SidebarPopoverMenu
