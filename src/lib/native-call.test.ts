@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "./native-call";
+import { islandFaces, nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "./native-call";
 
 const off = { botCall: false, botMuted: false, botSpeaking: false, chatOn: false, chatMuted: false, chatSpeaking: false, connecting: false };
 
@@ -55,5 +55,30 @@ describe("pcIslandState", () => {
     expect(pcIslandState(null, { titulo: "Pepper pede aprovação", texto: "Abra para responder" }, true, 9)).toMatchObject({ trabalhando: false, botoes: [{ acao: "abrir", rotulo: "Abrir" }] });
     expect(pcIslandState(null, { titulo: "Pepper terminou", texto: "" }, false, 9)).toMatchObject({ trabalhando: false, desde: 0, botoes: [] });
     expect(pcIslandState(null, null, false, 9)).toBeNull();
+  });
+});
+
+describe("the bots on the islands during Chat on", () => {
+  it("says who Chat on set to work, next to what the voice is doing", () => {
+    const base = { botCall: false, botMuted: false, botSpeaking: false, chatOn: true, chatMuted: false, chatSpeaking: false, connecting: false };
+    expect(nativeCallInfo({ ...base, working: ["Tecnoa", "Pepper"] })?.texto).toBe("Ouvindo · Tecnoa e Pepper trabalhando");
+    expect(nativeCallInfo({ ...base, working: ["a", "b", "c", "d"] })?.texto).toBe("Ouvindo · 4 robôs trabalhando");
+    expect(nativeCallInfo({ ...base, working: [] })?.texto).toBe("Ouvindo");
+  });
+
+  it("shows the bots working first (they jump), then the chief and the team, at most 3", () => {
+    expect(islandFaces({ chatOn: true, working: ["tecnoa"], chief: "boss", team: ["boss", "tecnoa", "pepper", "grok"] })).toEqual([
+      { id: "tecnoa", working: true }, { id: "boss", working: false }, { id: "pepper", working: false },
+    ]);
+    expect(islandFaces({ chatOn: true, working: [], chief: "boss", team: ["pepper", "boss"] })).toEqual([{ id: "boss", working: false }, { id: "pepper", working: false }]);
+    expect(islandFaces({ callBot: "pepper", chatOn: false, working: ["tecnoa"], chief: "boss", team: [] })).toEqual([{ id: "pepper", working: false }]);
+    expect(islandFaces({ chatOn: false, working: [], finished: "tecnoa", chief: "boss", team: ["boss"] })).toEqual([{ id: "tecnoa", working: false }]);
+  });
+
+  it("sends the PC island several faces only when there are several", () => {
+    const call = nativeCallInfo({ botCall: false, botMuted: false, botSpeaking: false, chatOn: true, chatMuted: false, chatSpeaking: false, connecting: false });
+    const faces = [{ rosto: "data:image/png;base64,A", trabalhando: true }, { rosto: "data:image/png;base64,B", trabalhando: false }];
+    expect(pcIslandState(call, null, false, 1, faces[0]!.rosto, faces)?.bichos).toEqual(faces);
+    expect(pcIslandState(call, null, false, 1, faces[0]!.rosto, faces.slice(0, 1))?.bichos).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-// The PC island's page: shows what main sends ({titulo, texto, desde, trabalhando, falando, botoes}) and sends back
+// The PC island's page: shows what main sends ({rosto, bichos, titulo, texto, desde, trabalhando, falando, botoes}) and sends back
 // the button tapped. Nothing else runs here.
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -13,10 +13,27 @@
     const ilha = $("ilha");
     if (!estado) { ilha.hidden = true; return; }
     // The bot's own face when the page sent it; the app's mascot only while it hasn't.
-    const rosto = typeof estado.rosto === "string" && estado.rosto.startsWith("data:image/png;base64,") ? estado.rosto : "";
+    const png = (value) => typeof value === "string" && value.startsWith("data:image/png;base64,");
+    const rosto = png(estado.rosto) ? estado.rosto : "";
+    // Several bots (Chat on and the bots it set to work): their faces side by side, in place of the one face.
+    const bichos = (Array.isArray(estado.bichos) ? estado.bichos : []).filter((b) => b && png(b.rosto)).slice(0, 3);
+    const varios = bichos.length > 1;
+    const pilha = $("bichos");
+    const chave = JSON.stringify(bichos.map((b) => [b.rosto.length, b.rosto.slice(-24), b.trabalhando === true]));
+    if (varios && pilha.dataset.chave !== chave) {
+      pilha.dataset.chave = chave;
+      pilha.replaceChildren(...bichos.map((b) => {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = b.rosto;
+        if (b.trabalhando === true) img.className = "trab";
+        return img;
+      }));
+    }
+    pilha.hidden = !varios;
     if (rosto && $("rosto").getAttribute("src") !== rosto) $("rosto").src = rosto;
-    $("rosto").hidden = !rosto;
-    $("bicho").toggleAttribute("hidden", Boolean(rosto));
+    $("rosto").hidden = !rosto || varios;
+    $("bicho").toggleAttribute("hidden", Boolean(rosto) || varios);
     $("titulo").textContent = String(estado.titulo ?? "");
     $("texto").textContent = String(estado.texto ?? "");
     $("texto").hidden = !estado.texto;

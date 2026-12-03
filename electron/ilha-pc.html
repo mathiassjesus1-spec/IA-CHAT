@@ -28,6 +28,15 @@ html,body{margin:0;background:transparent;overflow:hidden;font:500 13px/1 "Segoe
 .botao:hover{background:rgba(255,255,255,.16)}
 .botao.sim{background:#3ddc97;color:#06130c}
 .botao.desligar{background:#ef4444;color:#fff}
+/* Several bots side by side (ChatGroup's stack): who works jumps, one after another; the rest talk with Chat on. */
+.bichos{display:flex;align-items:center;flex:none;padding-left:2px}
+.bichos[hidden]{display:none}
+.bichos img{width:28px;height:28px;border-radius:50%;object-fit:contain;background:#16161a;box-shadow:0 0 0 2px #0b0b0c;transform-origin:50% 100%}
+.bichos img+img{margin-left:-9px}
+.bichos img.trab{animation:pula 1.2s cubic-bezier(.23,1,.32,1) infinite}
+.bichos img.trab:nth-child(2){animation-delay:.2s}
+.bichos img.trab:nth-child(3){animation-delay:.4s}
+.falando .bichos img:not(.trab){animation:fala .5s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -41,6 +50,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font:500 13px/1 "Segoe
     <ellipse class="boca" cx="18" cy="27" rx="2.4" ry="1.6" fill="#0E0F12"/>
   </svg>
   <img class="rosto" id="rosto" alt="" hidden>
+  <span class="bichos" id="bichos" hidden></span>
   <span class="titulo" id="titulo"></span>
   <span class="texto" id="texto"></span>
   <span class="tempo" id="tempo"></span>

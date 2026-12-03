@@ -67,3 +67,42 @@ export async function faceFromElement(host: Element | null, size = FACE_PX): Pro
     return null;
   }
 }
+
+/** Several faces in one round picture, for the phone's island (one picture there): two side by side diagonally, three in
+ * a triangle, each in its own circle with a dark ring. One face comes back as it is. */
+export async function groupFace(faces: readonly string[], size = FACE_PX): Promise<string | null> {
+  const list = faces.filter(Boolean).slice(0, 3);
+  if (list.length < 2) return list[0] ?? null;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const draw = canvas.getContext("2d");
+  if (!draw) return null;
+  const spots = list.length === 2
+    ? [{ x: 0.33, y: 0.36, d: 0.62 }, { x: 0.67, y: 0.64, d: 0.62 }]
+    : [{ x: 0.5, y: 0.29, d: 0.54 }, { x: 0.27, y: 0.69, d: 0.54 }, { x: 0.73, y: 0.69, d: 0.54 }];
+  try {
+    const images = await Promise.all(list.map(loadImage));
+    images.forEach((image, index) => {
+      const spot = spots[index]!;
+      const r = (spot.d * size) / 2, cx = spot.x * size, cy = spot.y * size;
+      draw.save();
+      draw.beginPath();
+      draw.arc(cx, cy, r, 0, Math.PI * 2);
+      draw.fillStyle = "#16161a";
+      draw.fill();
+      draw.clip();
+      draw.drawImage(image, cx - r, cy - r, r * 2, r * 2);
+      draw.restore();
+      draw.beginPath();
+      draw.arc(cx, cy, r, 0, Math.PI * 2);
+      draw.lineWidth = Math.max(2, size / 40);
+      draw.strokeStyle = "#0b0b0d";
+      draw.stroke();
+    });
+    return canvas.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}

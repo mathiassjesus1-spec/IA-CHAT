@@ -49,6 +49,8 @@ export function nativeCallInfo(input: {
   chatMuted: boolean;
   chatSpeaking: boolean;
   connecting: boolean;
+  /** The bots working now (their names): Chat on shows who it set to work. */
+  working?: readonly string[];
 }): NativeCallInfo | null {
   if (input.botCall) {
     const muted = input.botMuted;
@@ -56,7 +58,10 @@ export function nativeCallInfo(input: {
   }
   if (input.chatOn) {
     const muted = input.chatMuted;
-    return { titulo: "Chat on", texto: state(input.connecting, muted, input.chatSpeaking), falando: input.chatSpeaking && !muted, mudo: muted, chatOn: true };
+    const now = state(input.connecting, muted, input.chatSpeaking);
+    const working = (input.working ?? []).filter(Boolean);
+    const texto = working.length ? `${now} · ${working.length > 3 ? `${working.length} robôs` : names([...working])} trabalhando` : now;
+    return { titulo: "Chat on", texto, falando: input.chatSpeaking && !muted, mudo: muted, chatOn: true };
   }
   return null;
 }
@@ -80,6 +85,20 @@ export function workingBots(bots: readonly WorkBot[]): Array<{ id: string; name:
   return out.sort((a, b) => Number(b.asks) - Number(a.asks));
 }
 
+/** Whose faces the islands show, at most 3: the bot on the call; for Chat on the bots working (they jump), then the
+ * chief and the rest of the team, so his bots are always there; else the bots working, or the one just done. */
+export function islandFaces(input: { callBot?: string | null; chatOn: boolean; working: readonly string[]; finished?: string | null; chief?: string | null; team: readonly string[] }): Array<{ id: string; working: boolean }> {
+  if (input.callBot) return [{ id: input.callBot, working: false }];
+  const out: Array<{ id: string; working: boolean }> = [];
+  const add = (id: string | null | undefined, working: boolean) => { if (id && out.length < 3 && !out.some((one) => one.id === id)) out.push({ id, working }); };
+  for (const id of input.working) add(id, true);
+  if (input.chatOn) {
+    add(input.chief, false);
+    for (const id of input.team) add(id, false);
+  } else if (!out.length) add(input.finished, false);
+  return out;
+}
+
 /** What the island shows while no call is on: who works, who asks for approval, or who just finished. */
 export function nativeWorkInfo(working: ReturnType<typeof workingBots>, finished: string | null): NativeWorkInfo | null {
   const first = working[0];
@@ -97,8 +116,9 @@ function names(list: string[]): string {
  * What the PC island shows: the call on now (with Mute and Hang up, or Pause for Chat on), else a bot asking (with Open),
  * working or just finished. `since` is when what it shows began, for its timer.
  */
-export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo | null, asks: boolean, since: number, rosto?: string | null): PcIslandState | null {
-  const face = rosto ? { rosto } : {};
+export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo | null, asks: boolean, since: number, rosto?: string | null, bichos?: ReadonlyArray<{ rosto: string; trabalhando: boolean }>): PcIslandState | null {
+  // Several bots (Chat on and the bots it set to work, or a few working at once) show side by side, ChatGroup's stack.
+  const face = { ...(rosto ? { rosto } : {}), ...(bichos && bichos.length > 1 ? { bichos: bichos.slice(0, 3) } : {}) };
   if (call) {
     return {
       ...face,

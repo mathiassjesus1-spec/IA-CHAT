@@ -26,8 +26,11 @@ export function cleanIlhaState(value) {
   }).slice(0, 2);
   const desde = Number(value.desde);
   // The bot's own face, drawn by the page: only a small PNG.
-  const rosto = typeof value.rosto === "string" && value.rosto.length <= 300_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value.rosto) ? value.rosto : "";
-  return { rosto, titulo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
+  const face = (picture) => (typeof picture === "string" && picture.length <= 300_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(picture) ? picture : "");
+  const rosto = face(value.rosto);
+  // Several bots side by side: at most 3 faces, each a small PNG.
+  const bichos = (Array.isArray(value.bichos) ? value.bichos : []).slice(0, 3).flatMap((b) => (b && face(b.rosto) ? [{ rosto: face(b.rosto), trabalhando: b.trabalhando === true }] : []));
+  return { rosto, ...(bichos.length > 1 ? { bichos } : {}), titulo, texto: text(value.texto, MAX_TEXT), desde: Number.isFinite(desde) && desde > 0 ? desde : 0, trabalhando: value.trabalhando === true, falando: value.falando === true, botoes };
 }
 
 /** Where the pill goes on a display: centered at the top of its whole area. */

@@ -58,6 +58,10 @@ test("cleanIlhaState keeps only known buttons and plain words", () => {
   assert.equal(clean.rosto, "");
   assert.equal(cleanIlhaState({ titulo: "x", rosto: "data:image/png;base64,iVBORw0KGgo=" }).rosto, "data:image/png;base64,iVBORw0KGgo=");
   assert.equal(cleanIlhaState({ titulo: "x", rosto: "javascript:alert(1)" }).rosto, "");
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const many = cleanIlhaState({ titulo: "Chat on", bichos: [{ rosto: png, trabalhando: true }, { rosto: "javascript:x" }, { rosto: png, trabalhando: "sim" }, { rosto: png }, { rosto: png }] });
+  assert.deepEqual(many.bichos, [{ rosto: png, trabalhando: true }, { rosto: png, trabalhando: false }], "at most 3 looked at, only PNGs, a plain yes/no");
+  assert.equal(cleanIlhaState({ titulo: "x", bichos: [{ rosto: png }] }).bichos, undefined, "one face is the plain face");
   assert.deepEqual(clean.botoes, [{ acao: "desligar", rotulo: "Pausar", tipo: "desligar" }, { acao: "mudo", rotulo: "mudo", tipo: "" }]);
 });
 

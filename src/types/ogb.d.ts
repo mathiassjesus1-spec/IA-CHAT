@@ -146,6 +146,8 @@ const __APP_VERSION__: string;
   interface PcIslandState {
     /** The bot's own face, a PNG data URL (src/lib/bot-face.ts). */
     rosto?: string;
+    /** Several bots side by side (Chat on and the bots it set to work): each face, and whether it works now. */
+    bichos?: Array<{ rosto: string; trabalhando: boolean }>;
     titulo: string;
     texto: string;
     desde: number;
