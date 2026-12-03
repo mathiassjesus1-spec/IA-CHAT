@@ -116,6 +116,8 @@ describe("ChatOn", () => {
   it("answers the page with OpenAI's SDP and goes live", async () => {
     const started = await startLive();
     expect(started.sdp).toBe("v=0 answer");
+    // An "idle" frame during the start would make the page drop the connection it is opening.
+    expect(frames.map((frame) => frame.status)).toEqual(["connecting", "live"]);
     expect(chatOn.state()).toEqual({ status: "live", device: "pc", waiting: 0 });
   });
 

@@ -88,7 +88,8 @@ export function watchChatOn(): () => void {
 
 function onServerState(state: ChatOnState): void {
   set({ waiting: state.waiting });
-  if ((state.status === "paused" || state.status === "idle") && (view.phase === "live" || view.phase === "starting")) {
+  // While this page is still opening the call, its own start answers for it: a frame from before that start is stale.
+  if ((state.status === "paused" || state.status === "idle") && view.phase === "live") {
     // Paused or ended on the server (by voice, or past a spending cap): this page lets go too.
     release();
     set({ phase: state.status === "paused" ? "paused" : "idle", speaking: false, caption: "", heard: "" });
@@ -142,6 +143,10 @@ export async function startChatOn(): Promise<void> {
     }
     await connection.setRemoteDescription({ type: "answer", sdp: answer.sdp });
     set({ phase: "live", waiting: 0 });
+    // A close that came while the call was opening was set aside above: ask once more now that it is open.
+    void api<{ state: ChatOnState }>("/api/live/chat-on").then(({ state }) => {
+      if (mine === generation) onServerState(state);
+    }, () => undefined);
   } catch (error) {
     if (mine !== generation) return;
     release();

@@ -217,7 +217,8 @@ export class ChatOn {
     if (refusal) throw new ChatOnError(refusal, 403);
     const settings = this.deps.settings();
     if (!settings.key.trim()) throw new ChatOnError("O Chat on usa a sua chave da OpenAI. Coloque em Configurações > IA > Outros serviços.", 409);
-    await this.stop(this.status === "idle" ? "idle" : "paused");
+    // Only a running session is closed first: telling the page "idle" now would make it drop the connection it is opening.
+    if (this.session) await this.stop("paused");
     this.device = input.device;
     this.wake = false;
     this.setStatus("connecting");
