@@ -790,9 +790,11 @@ export function Composer({
             className={cn("pointer-events-none absolute -left-4 -right-4 bg-app", singleRow && !advanced ? "top-0" : "top-1/2", simpleDock ? "-bottom-4" : "-bottom-3")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, multiline ? "rounded-[18px]" : "rounded-[22px]") : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
-        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] py-1.5", locked ? "px-3" : "pl-1.5 pr-3", ELEVATED_FLOAT) : "contents"}>
+        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[24px] pb-1.5 pt-2", locked ? "px-3" : "pl-1.5 pr-1.5", ELEVATED_FLOAT) : "contents"}>
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
-        <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : "gap-1")}>
+        {/* The phone too keeps the field on its own full line, above the + and the buttons (his ask): squeezed between
+            them it held two words a line and hid where he typed. */}
+        <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : singleRow ? "flex-wrap gap-x-1 gap-y-0.5" : "gap-1")}>
           <input
             ref={fileInput}
             type="file"
@@ -817,7 +819,7 @@ export function Composer({
           {singleRow && !locked && <div className="flex shrink-0 items-center self-end"><PhonePlus quiet="bold" onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined}
             approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }} callBotId={bot && !group ? bot.id : undefined} place={place} />{approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />}</div>}
           <MentionTextarea
-          wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
+          wrapperClassName={stacked ? "basis-full" : singleRow ? "order-first basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
           inputRef={inputRef} {...composerFocus}
           peers={[...(group ? [...(members ?? []), ...(group.dm ? [] : departmentChoices(members ?? []))] : bots.filter((member) => member.id !== bot?.id)), ...teammates.peers]}
           everyone={Boolean(group && !group.dm)}
@@ -916,7 +918,7 @@ export function Composer({
           disabled={blocking || locked}
           aria-busy={bot?.awaitingThreadSnapshot || undefined} aria-describedby={suggestion.text ? SUGGESTION_HINT_ID : undefined}
           placeholder={suggestion.text ?? composerPlaceholder({
-            simple: !advanced, approval: blocking, attaching: attachmentPending, listening: recording,
+            simple: !advanced, phone: singleRow, approval: blocking, attaching: attachmentPending, listening: recording,
             replying: Boolean(replyTo), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
             jevOn: jevRoomRoutingOn(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
             setupHint: group ? null : setupRequestPlaceholder(bot, threadId), startsThread: Boolean(onSendGroup),
@@ -924,7 +926,7 @@ export function Composer({
           aria-label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
             className={cn(
               "block max-h-[9rem] w-full resize-none overflow-y-auto bg-transparent placeholder:text-ink-tertiary focus:outline-none",
-              !simpleDock && cn(stacked ? "px-2" : "px-1", "text-[15px]"),
+              !simpleDock && cn(stacked || singleRow ? "px-2" : "px-1", "text-[15px]"),
               simpleDock ? "min-h-7 px-0.5 py-1 text-[14px] leading-5" : "min-h-6 py-1 leading-6",
             )}
           />
@@ -934,7 +936,7 @@ export function Composer({
               callBotId={callShown && bot && !group && !placed ? bot.id : undefined}
               onPin={pinPlace} shield={approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />} />
           )}
-          <div data-composer-actions style={composerOrderStyle(composerLayout.order)} className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", stacked && "ms-auto")}>
+          <div data-composer-actions style={composerOrderStyle(composerLayout.order)} className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", (stacked || singleRow) && "ms-auto")}>
           {(simpleDock ? stoppable : busy && mayStop) && !locked && (
           <button
             onClick={() => { tapHaptic(); interruptTurn(); }} data-composer-end="stop"

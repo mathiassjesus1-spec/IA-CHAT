@@ -3094,6 +3094,8 @@
   "composer.placeholder.goalSolo": "Descreva o que {name} deve concluir",
   "composer.placeholder.group": "Mensagem para {name} ({hint})",
   "composer.placeholder.bot": "Mensagem para {name}",
+  "composer.placeholder.phone": "Mensagem",
+  "composer.placeholder.phoneApproval": "Responda o pedido acima",
   "composer.suggestion.key": "Tab",
   "composer.suggestion.use": "Usar resposta sugerida",
   "composer.suggestion.useShort": "Usar",
