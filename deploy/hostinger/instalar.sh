@@ -61,7 +61,7 @@ fi
 chown -R $USUARIO:$USUARIO "$FONTE"
 
 passo "Montando (leva alguns minutos)"
-sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
+sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm && chmod 755 ./release/npm/cli.js"
 
 passo "Claude Code para os bots"
 sudo -iu $USUARIO bash -c 'npm install --global --prefix "$HOME/.local" --no-audit --no-fund @anthropic-ai/claude-code >/dev/null'
@@ -70,7 +70,7 @@ passo "Whisper no servidor (microfone da caixa de texto, grátis; só roda enqua
 WHISPER=$CASA/.local/share/whisper
 if [ ! -x "$WHISPER/whisper-cli" ] || [ ! -s "$WHISPER/ggml-model.bin" ]; then
   apt-get install -y -qq build-essential cmake >/dev/null
-  sudo -iu $USUARIO bash -c "set -e
+  sudo -u $USUARIO -H bash -c "set -e
     T=\$(mktemp -d) && mkdir -p '$WHISPER' && cd \"\$T\"
     git clone --quiet --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git fonte
     cmake -S fonte -B fonte/build -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null
@@ -85,7 +85,7 @@ passo "Modelo do Vosk (chamar o Chat on pela voz no PC; o PC só baixa quando vo
 VOSK=$CASA/.local/share/vosk
 if [ ! -s "$VOSK/vosk-model-small-pt-0.3.tar.gz" ]; then
   apt-get install -y -qq unzip >/dev/null
-  sudo -iu $USUARIO bash -c "set -e
+  sudo -u $USUARIO -H bash -c "set -e
     T=\$(mktemp -d) && mkdir -p '$VOSK' && cd \"\$T\"
     curl -fsSL -o modelo.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
     unzip -q modelo.zip
