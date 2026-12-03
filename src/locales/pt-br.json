@@ -12678,5 +12678,21 @@
   "team.coordination.syncCreate": "Criar grupo de sincronização",
   "team.coordination.openTeamHub": "Abrir Todos",
   "team.coordination.needTwoDepartments": "Crie pelo menos duas equipes para configurar ligações ou grupos de sincronização entre equipes.",
-  "team.coordination.saved": "Configurações de coordenação salvas"
+  "team.coordination.saved": "Configurações de coordenação salvas",
+  "chatOn.start": "Chat on",
+  "chatOn.startHint": "Converse à vontade e mande trabalho pros bots pela voz",
+  "chatOn.connecting": "Conectando o Chat on…",
+  "chatOn.live": "Chat on ouvindo",
+  "chatOn.paused": "Chat on pausado",
+  "chatOn.pause": "Pausar",
+  "chatOn.pauseHint": "Pausar: microfone e conexão desligam, e os resultados que você pediu acordam ele",
+  "chatOn.resume": "Continuar",
+  "chatOn.end": "Encerrar o Chat on",
+  "chatOn.waiting": "{count} esperando",
+  "chatOn.busyCall": "Desligue a ligação do bot antes",
+  "chatOn.noDevice": "Este aparelho não consegue fazer ligações pelo app.",
+  "chatOn.micBlocked": "O microfone está bloqueado para o app. Libere e tente de novo.",
+  "chatOn.dropped": "A conexão caiu. Tente de novo.",
+  "chatOn.couldNotStart": "O Chat on não conseguiu começar.",
+  "chatOn.clickToHear": "Clique em qualquer lugar para ouvir."
 }

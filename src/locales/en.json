@@ -12678,5 +12678,21 @@
   "team.coordination.syncCreate": "Create sync group",
   "team.coordination.openTeamHub": "Open Everyone",
   "team.coordination.needTwoDepartments": "Create at least two departments to configure links or cross-department sync groups.",
-  "team.coordination.saved": "Coordination settings saved"
+  "team.coordination.saved": "Coordination settings saved",
+  "chatOn.start": "Chat on",
+  "chatOn.startHint": "Talk freely and send work to your bots by voice",
+  "chatOn.connecting": "Connecting Chat on…",
+  "chatOn.live": "Chat on is listening",
+  "chatOn.paused": "Chat on paused",
+  "chatOn.pause": "Pause",
+  "chatOn.pauseHint": "Pause: the microphone and the connection turn off, and results you asked for wake it",
+  "chatOn.resume": "Continue",
+  "chatOn.end": "End Chat on",
+  "chatOn.waiting": "{count} waiting",
+  "chatOn.busyCall": "Hang up the bot's call first",
+  "chatOn.noDevice": "This device cannot make calls in the app.",
+  "chatOn.micBlocked": "The microphone is blocked for the app. Allow it and try again.",
+  "chatOn.dropped": "The connection dropped. Try again.",
+  "chatOn.couldNotStart": "Chat on could not start.",
+  "chatOn.clickToHear": "Click anywhere to hear it."
 }

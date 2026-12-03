@@ -1,0 +1,97 @@
+import { useEffect } from "react";
+import { AudioLines, Mic, MicOff, Pause, Play, X } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+import { endChatOn, pauseChatOn, setChatOnMuted, startChatOn, useChatOn, watchChatOn } from "@/lib/chat-on";
+import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
+
+/** The separate voice (server/chat-on.ts): a small button while off, the caption and controls while on. */
+export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
+  const chat = useChatOn();
+  const media = useLiveMedia();
+  useEffect(() => watchChatOn(), []);
+  if (!chat.available) return null;
+  const botCall = isLiveCallRunning(media.phase);
+  const round = "flex shrink-0 items-center justify-center rounded-full p-1.5";
+  const on = chat.phase === "live" || chat.phase === "starting";
+
+  if (!on && chat.phase !== "paused") {
+    if (botCall) return null;
+    return (
+      <div className="mx-2 mb-2 flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => void startChatOn()}
+          title={t("chatOn.startHint")}
+          aria-label={t("chatOn.start")}
+          className={cn(
+            "flex items-center gap-2 rounded-xl border border-hairline/50 bg-panel text-[13px] text-ink-secondary transition hover:border-accent/50 hover:text-ink",
+            iconOnly ? "justify-center p-2" : "px-2.5 py-1.5",
+          )}
+        >
+          <AudioLines className="size-4 text-accent" />
+          {!iconOnly && <span className="truncate">{t("chatOn.start")}</span>}
+        </button>
+        {chat.notice && !iconOnly && <p className="px-1 text-[11px] text-danger">{chat.notice}</p>}
+      </div>
+    );
+  }
+
+  const status = chat.phase === "starting" ? t("chatOn.connecting") : chat.phase === "paused" ? t("chatOn.paused") : t("chatOn.live");
+  const muteLabel = chat.muted ? t("call.live.unmute") : t("call.live.mute");
+  const mute = on && (
+    <button
+      type="button"
+      aria-label={muteLabel}
+      aria-pressed={chat.muted}
+      title={muteLabel}
+      onClick={() => setChatOnMuted(!chat.muted)}
+      className={cn(round, chat.muted ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}
+    >
+      {chat.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
+    </button>
+  );
+  const pauseOrGo = chat.phase === "paused" ? (
+    <button type="button" disabled={botCall} aria-label={t("chatOn.resume")} title={botCall ? t("chatOn.busyCall") : t("chatOn.resume")} onClick={() => void startChatOn()} className={cn(round, "text-accent hover:bg-raised disabled:opacity-50")}>
+      <Play className="size-3.5" />
+    </button>
+  ) : (
+    <button type="button" disabled={chat.phase === "starting"} aria-label={t("chatOn.pause")} title={t("chatOn.pauseHint")} onClick={() => void pauseChatOn()} className={cn(round, "text-ink-secondary hover:text-ink disabled:opacity-50")}>
+      <Pause className="size-3.5" />
+    </button>
+  );
+  const end = (
+    <button type="button" aria-label={t("chatOn.end")} title={t("chatOn.end")} onClick={() => void endChatOn()} className={cn(round, "text-ink-secondary hover:bg-danger hover:text-white")}>
+      <X className="size-3.5" />
+    </button>
+  );
+  const dot = <span className={cn("size-2 shrink-0 rounded-full", chat.phase === "paused" ? "bg-ink-tertiary" : "animate-pulse bg-accent", chat.speaking && "scale-125")} aria-hidden />;
+
+  if (iconOnly) {
+    return (
+      <div className="mx-2 mb-2 flex flex-col items-center gap-1 rounded-xl border border-accent/40 bg-panel py-1.5" title={status}>
+        <span className="relative p-1.5 text-accent"><AudioLines className="size-4" /></span>
+        {mute}
+        {pauseOrGo}
+        {end}
+      </div>
+    );
+  }
+  const line = chat.caption || chat.heard;
+  return (
+    <div className="mx-2 mb-2 rounded-xl border border-accent/40 bg-panel px-2 py-1.5 text-[13px] text-ink">
+      <div className="flex items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {dot}
+          <span className="truncate">{status}</span>
+          {chat.waiting > 0 && <span className="shrink-0 rounded-full bg-raised px-1.5 text-[11px] text-ink-secondary">{t("chatOn.waiting", { count: chat.waiting })}</span>}
+        </div>
+        {mute}
+        {pauseOrGo}
+        {end}
+      </div>
+      {on && line && <p className={cn("mt-1 line-clamp-2 text-[12px]", chat.caption ? "text-ink-secondary" : "italic text-ink-tertiary")}>{line}</p>}
+      {chat.notice && <p className="mt-1 text-[11px] text-danger">{chat.notice}</p>}
+    </div>
+  );
+}

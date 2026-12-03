@@ -97,6 +97,7 @@ import { SidebarRecentConversations } from "./SidebarRecentConversations";
 import { SidebarAttentionPanel } from "./SidebarAttentionPanel";
 import { useLiveMedia } from "@/lib/live-call-media";
 import { LiveCallPill, liveBadgeFor } from "./LiveCallPill";
+import { ChatOnPill } from "./ChatOnPill";
 import { ShortcutHint } from "./ShortcutHint";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { useAdvancedMode } from "@/lib/interface-mode"; import { useRoomFeed } from "./room-feed/use-room-feed"; import { feedPreview, roomFeedShows } from "@/lib/room-feed";
@@ -1470,6 +1471,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, state, showThreads)}
         iconOnly={density === "icons"}
       />
+      <ChatOnPill iconOnly={density === "icons"} />
 
       {rail ? <SimpleRailFooter
         owner={cloudOwner}
