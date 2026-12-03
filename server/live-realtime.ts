@@ -20,8 +20,9 @@ export const REALTIME_MODELS = ["gpt-realtime-2.1", "gpt-realtime-mini"] as cons
 export const REALTIME_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"] as const;
 const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe";
 const CREATE_TIMEOUT_MS = 20_000;
-/** How long a delegate call waits for the controller's first word on it; later words arrive as updates. */
-const DELEGATE_ANSWER_MS = 8_000;
+/** How long a delegate call waits for the controller's first word on it; later words arrive as updates. Short: the
+ * person hears "I'm on it" in about a second instead of waiting in silence for the bot. */
+const DELEGATE_ANSWER_MS = 1_500;
 /** A tool call can come before the person's words are written; it waits for them this long at most. */
 const HEARD_WAIT_MS = 2_500;
 const HANG_UP_TIMEOUT_MS = 5_000;
@@ -77,7 +78,7 @@ export function realtimeSessionConfig(input: { model: string; instructions: stri
         // The transcription prompt is vocabulary only: a sentence there came back as speech in silence (ZhuLi).
         transcription: { model: TRANSCRIBE_MODEL, ...(language ? { language } : {}), ...(prompt ? { prompt } : {}) },
         // No reply by itself: RealtimeSideband asks for one once the words are written and are not noise.
-        turn_detection: { type: "semantic_vad", eagerness: "low", create_response: false, interrupt_response: true },
+        turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: false, interrupt_response: true },
         noise_reduction: { type: "near_field" },
       },
       output: { voice: realtimeVoice(input.voice) },
