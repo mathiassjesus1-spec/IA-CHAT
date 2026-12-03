@@ -90,4 +90,27 @@ function names(list: string[]): string {
   return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} e ${list.at(-1)}`;
 }
 
+/**
+ * What the PC island shows: the call on now (with Mute and Hang up, or Pause for Chat on), else a bot asking (with Open),
+ * working or just finished. `since` is when what it shows began, for its timer.
+ */
+export function pcIslandState(call: NativeCallInfo | null, work: NativeWorkInfo | null, asks: boolean, since: number): PcIslandState | null {
+  if (call) {
+    return {
+      titulo: call.titulo,
+      texto: call.texto,
+      desde: since,
+      trabalhando: false,
+      falando: call.falando,
+      botoes: [
+        { acao: "mudo", rotulo: call.mudo ? "Ativar" : "Mudo" },
+        { acao: "desligar", rotulo: call.chatOn ? "Pausar" : "Desligar" },
+      ],
+    };
+  }
+  if (!work) return null;
+  const done = work.titulo.endsWith(" terminou");
+  return { titulo: work.titulo, texto: work.texto, desde: done ? 0 : since, trabalhando: !asks && !done, falando: false, botoes: asks ? [{ acao: "abrir", rotulo: "Abrir" }] : [] };
+}
+
 export const NATIVE_ACTION_EVENT = "iachat-nativo";

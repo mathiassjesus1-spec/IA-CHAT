@@ -40,6 +40,8 @@ describe("folder levels", () => {
   it("asks on the PC only before a change in an Asks folder", () => {
     expect(pcFolderAsks("ask", "write_file")).toBe(true);
     expect(pcFolderAsks("ask", "read_file")).toBe(false);
+    expect(pcFolderAsks("ask", "copy_files")).toBe(true);
+    expect(pcFolderAsks("full", "copy_files")).toBe(false);
     expect(pcFolderAsks("full", "delete_file")).toBe(false);
     expect(pcFolderAsks("off", "write_file")).toBe(false);
   });

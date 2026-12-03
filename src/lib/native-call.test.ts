@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeCallInfo, nativeWorkInfo, workingBots } from "./native-call";
+import { nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "./native-call";
 
 const off = { botCall: false, botMuted: false, botSpeaking: false, chatOn: false, chatMuted: false, chatSpeaking: false, connecting: false };
 
@@ -40,5 +40,20 @@ describe("nativeWorkInfo", () => {
 
   it("says who finished for a moment once nobody works", () => {
     expect(nativeWorkInfo([], "Claude")).toEqual({ titulo: "Claude terminou", texto: "" });
+  });
+});
+
+describe("pcIslandState", () => {
+  it("shows the call with Mute and Pause for Chat on, Hang up for a bot", () => {
+    const chat = pcIslandState({ titulo: "Chat on", texto: "Ouvindo", falando: true, mudo: false, chatOn: true }, null, false, 7);
+    expect(chat).toEqual({ titulo: "Chat on", texto: "Ouvindo", desde: 7, trabalhando: false, falando: true, botoes: [{ acao: "mudo", rotulo: "Mudo" }, { acao: "desligar", rotulo: "Pausar" }] });
+    const bot = pcIslandState({ titulo: "Pepper", texto: "Microfone desligado", falando: false, mudo: true, chatOn: false }, { titulo: "x trabalhando", texto: "" }, false, 7);
+    expect(bot?.botoes).toEqual([{ acao: "mudo", rotulo: "Ativar" }, { acao: "desligar", rotulo: "Desligar" }]);
+  });
+  it("shows work, an approval with Abrir, and a finish with no timer", () => {
+    expect(pcIslandState(null, { titulo: "Pepper trabalhando", texto: "Tema" }, false, 9)).toMatchObject({ trabalhando: true, desde: 9, botoes: [] });
+    expect(pcIslandState(null, { titulo: "Pepper pede aprovação", texto: "Abra para responder" }, true, 9)).toMatchObject({ trabalhando: false, botoes: [{ acao: "abrir", rotulo: "Abrir" }] });
+    expect(pcIslandState(null, { titulo: "Pepper terminou", texto: "" }, false, 9)).toMatchObject({ trabalhando: false, desde: 0, botoes: [] });
+    expect(pcIslandState(null, null, false, 9)).toBeNull();
   });
 });

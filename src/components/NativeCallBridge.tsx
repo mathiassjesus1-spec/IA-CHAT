@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pauseChatOn, setChatOnMuted, useChatOn } from "@/lib/chat-on";
 import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@/lib/live-call-media";
-import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo, nativeWorkInfo, workingBots } from "@/lib/native-call";
+import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo, nativeWorkInfo, pcIslandState, workingBots } from "@/lib/native-call";
 import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
 
@@ -94,6 +94,25 @@ export function NativeCallBridge() {
     const timer = setTimeout(send, WORK_OFF_MS);
     return () => clearTimeout(timer);
   }, [workJson]);
+
+  // The PC app's island: the same call or work, at the top of the monitor he picked. Its timer counts from when what it
+  // shows began.
+  const working = JSON.parse(workingKey) as ReturnType<typeof workingBots>;
+  const asks = working[0]?.asks === true;
+  const pcKind = info ? `call:${info.chatOn}` : work ? `work:${work.titulo}` : "";
+  const pcSince = useRef({ kind: "", at: 0 });
+  if (pcSince.current.kind !== pcKind) pcSince.current = { kind: pcKind, at: Date.now() };
+  const pcState = pcIslandState(info, work, asks, pcSince.current.at);
+  const pcJson = pcState ? JSON.stringify(pcState) : "";
+  useEffect(() => {
+    const ilha = window.ogb?.ilhaPc;
+    if (!ilha) return;
+    const send = () => void ilha.mostrar(pcJson ? (JSON.parse(pcJson) as PcIslandState) : null).catch(() => undefined);
+    if (pcJson) return send();
+    const timer = setTimeout(send, WORK_OFF_MS);
+    return () => clearTimeout(timer);
+  }, [pcJson]);
+  useEffect(() => window.ogb?.ilhaPc?.onAcao((acao) => window.dispatchEvent(new CustomEvent(NATIVE_ACTION_EVENT, { detail: acao }))), []);
 
   // Mute and Hang up tapped on the island.
   const latest = useRef({ botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted });

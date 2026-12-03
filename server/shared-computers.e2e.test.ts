@@ -20,6 +20,7 @@ let localSharingEnabled = true;
 let sequence = 0;
 const waiting = new Map<number, (value: any) => void>();
 const evidence: string[] = [];
+const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
   const response = await fetch(`${fixture.info.url}${path}`, {
     method, headers: { "content-type": "application/json", origin: fixture.info.url, ...headers },
@@ -57,6 +58,7 @@ beforeAll(async () => {
   const local = join(fixture.info.dataDir, "shared-folder"); mkdirSync(local);
   folder = { id: randomUUID(), name: "Shared fixture", path: realpathSync(local), write: false };
   writeFileSync(join(local, "brief.txt"), "A real local file. 🌱");
+  mkdirSync(join(local, "Fotos")); writeFileSync(join(local, "Fotos", "praia.png"), PNG); writeFileSync(join(local, "Fotos", "festa.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])); writeFileSync(join(local, "Fotos", "lista.txt"), "x");
   grantFile = join(fixture.info.dataDir, "desktop-profile", "computer-sharing.json");
   const opened = await api("POST", "/api/auth/pairing", { label: "Desktop fixture", scopes: ["client"] });
   expect(opened.status).toBe(200);
@@ -138,6 +140,21 @@ it("executes real read-only folder requests through the real agent MCP and conne
   expect((await operation("computer_tools")).isError).toBe(true);
   expect((await operation("read_file", { path: "../config.json" })).isError).toBe(true);
   evidence.push("real MCP → paired HTTP → local read, with write/terminal/screen/traversal denied");
+});
+
+it("copy_files brings a lent folder's photos to this server at once, byte for byte, through the real connector", async () => {
+  await connector.save(env, { folders: [folder], terminal: false, computer: false }, await connector.identity(env));
+  await expect.poll(() => connector.state(env.id).connected, { timeout: 8000 }).toBe(true);
+  const copied = data(await operation("copy_files", { path: "Fotos", only_images: true }));
+  expect(copied.saved.map((one: { from: string }) => one.from).sort()).toEqual(["Fotos/festa.jpg", "Fotos/praia.png"]);
+  expect(copied.failed).toEqual([]);
+  expect(readFileSync(join(copied.folder, "praia.png")).equals(PNG)).toBe(true);
+  expect(existsSync(join(copied.folder, "lista.txt"))).toBe(false);
+  const named = data(await operation("copy_files", { paths: ["brief.txt", "../config.json"] }));
+  expect(named.saved.map((one: { from: string }) => one.from)).toEqual(["brief.txt"]);
+  expect(named.failed).toHaveLength(1);
+  expect(readFileSync(join(named.folder, "brief.txt"), "utf8")).toBe("A real local file. 🌱");
+  evidence.push("copy_files: lent folder photos copied to the bot's folder on the server, traversal refused");
 });
 
 it("explicit edits and terminal work; old credentials and other sessions cannot impersonate the desktop", async () => {

@@ -142,6 +142,16 @@ const __APP_VERSION__: string;
     deviceId?: string;
   }
 
+  /** What the PC island shows (src/lib/native-call.ts pcIslandState). */
+  interface PcIslandState {
+    titulo: string;
+    texto: string;
+    desde: number;
+    trabalhando: boolean;
+    falando: boolean;
+    botoes: Array<{ acao: "mudo" | "desligar" | "abrir"; rotulo: string }>;
+  }
+
   interface Window {
     ogb?: {
       platform: NodeJS.Platform;
@@ -323,6 +333,14 @@ const __APP_VERSION__: string;
         /** Every Cloud and server of the person's own stops using this computer until resume(), as the icon's menu does. */
         pause?(): Promise<void>;
         resume?(): Promise<void>;
+      };
+      /** The PC island (electron/ilha-pc-main.mjs): a pill at the top of the monitor he picks. Older apps don't have it. */
+      ilhaPc?: {
+        mostrar(estado: PcIslandState | null): Promise<boolean>;
+        monitores(): Promise<{ monitors: Array<{ id: string; label: string; primary: boolean }>; choice: string } | null>;
+        /** "primary", a monitor's id, or "off"; only from his click. */
+        escolher(choice: string): Promise<{ monitors: Array<{ id: string; label: string; primary: boolean }>; choice: string } | null>;
+        onAcao(cb: (acao: string) => void): () => void;
       };
       /** The one switch for lending this computer to a server of the person's own (electron/server-lending.mjs). On this
        * app's own page `id` names the saved server; on a server's own page it is that server, whatever `id` says. */
