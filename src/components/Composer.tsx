@@ -809,7 +809,7 @@ export function Composer({
               <ComposerPlusMenu onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} />
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal?.on && <GoalToggle {...goal} />}
-              {approvalChoice && <PermissionShield choice={approvalChoice} places={shieldPlaces} />}
+              {approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />}
               {modeBot && <PlaceMark bot={modeBot} task={composerTask} />}
             </div>
           )}
@@ -932,7 +932,7 @@ export function Composer({
             <ComposerAdvancedTools profile={profile} bot={modeBot} task={composerTask} locked={locked} remoteClient={remoteClient}
               onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} approval={approvalChoice}
               callBotId={callShown && bot && !group && !placed ? bot.id : undefined}
-              onPin={pinPlace} />
+              onPin={pinPlace} shield={approvalChoice && <PermissionShield iconOnly choice={approvalChoice} places={shieldPlaces} />} />
           )}
           <div data-composer-actions style={composerOrderStyle(composerLayout.order)} className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", stacked && "ms-auto")}>
           {(simpleDock ? stoppable : busy && mayStop) && !locked && (
