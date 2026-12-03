@@ -61,7 +61,7 @@ fi
 chown -R $USUARIO:$USUARIO "$FONTE"
 
 passo "Montando (leva alguns minutos)"
-sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm && chmod 755 ./release/npm/cli.js"
+sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-size=6144 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile && pnpm build:server && pnpm exec vite build && node scripts/build-npm-package.mjs && npm install --global --install-links --prefix \"\$HOME/.local\" --no-audit --no-fund ./release/npm"
 
 passo "Claude Code para os bots"
 sudo -iu $USUARIO bash -c 'npm install --global --prefix "$HOME/.local" --no-audit --no-fund @anthropic-ai/claude-code >/dev/null'
@@ -115,7 +115,7 @@ Environment=HOME=$CASA
 Environment=PATH=$CASA/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=OMB_REQUIRE_SEALED_CONFIG=1
 LoadCredentialEncrypted=omb-config-key:$CRED
-ExecStart=$CASA/.local/bin/openmausbot serve --tailscale
+ExecStart=$(command -v node) $CASA/.local/bin/openmausbot serve --tailscale
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
