@@ -75,9 +75,10 @@ export function missingListenKey(capabilities: DesktopCapabilities, config: Conf
   return deepseekHears(config) ? "deepseek" : "fish";
 }
 
-/** An OpenAI key is saved (the models key or the Live calls key), so the server can hear a recorded clip through OpenAI
- * transcription when no other listening key is saved. */
+/** The server hears a recorded clip with no other listening key: through its own installed Whisper, or through OpenAI
+ * transcription once an OpenAI key is saved (the models key or the Live calls key). */
 export function openaiHears(config: ConfigStatus | null | undefined): boolean {
+  if (config?.tts?.serverWhisper) return true;
   return savedState(keyEntry("openai"), config).configured || savedState(keyEntry("liveKey"), config).configured;
 }
 

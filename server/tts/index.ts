@@ -1,3 +1,4 @@
+import { localWhisper } from "./local-whisper.ts";
 import type { AppConfig } from "../config.ts";
 import { voiceCredential } from "../included-services.ts";
 import * as chatterbox from "./chatterbox.ts";
@@ -125,6 +126,7 @@ export function describeVoice(cfg: AppConfig) {
     ...(cfg.tts?.playbackRate !== undefined ? { playbackRate: cfg.tts.playbackRate } : {}),
     ...(cfg.tts?.hearWith === "elevenlabs" ? { hearWith: "elevenlabs" as const } : {}),
     ...(cfg.tts?.hearLanguage ? { hearLanguage: cfg.tts.hearLanguage } : {}),
+    ...(localWhisper() ? { serverWhisper: true as const } : {}),
   };
 }
 

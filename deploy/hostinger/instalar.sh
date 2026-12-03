@@ -66,6 +66,21 @@ sudo -iu $USUARIO bash -c "cd '$FONTE' && export NODE_OPTIONS=--max-old-space-si
 passo "Claude Code para os bots"
 sudo -iu $USUARIO bash -c 'npm install --global --prefix "$HOME/.local" --no-audit --no-fund @anthropic-ai/claude-code >/dev/null'
 
+passo "Whisper no servidor (microfone da caixa de texto, grátis; só roda enquanto ouve um recado e fecha em seguida)"
+WHISPER=$CASA/.local/share/whisper
+if [ ! -x "$WHISPER/whisper-cli" ] || [ ! -s "$WHISPER/ggml-model.bin" ]; then
+  apt-get install -y -qq build-essential cmake >/dev/null
+  sudo -iu $USUARIO bash -c "set -e
+    T=\$(mktemp -d) && mkdir -p '$WHISPER' && cd \"\$T\"
+    git clone --quiet --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp.git fonte
+    cmake -S fonte -B fonte/build -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null
+    cmake --build fonte/build -j 2 --target whisper-cli >/dev/null
+    install -m 755 fonte/build/bin/whisper-cli '$WHISPER/whisper-cli'
+    curl -fsSL -o '$WHISPER/ggml-model.bin.part' https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+    mv '$WHISPER/ggml-model.bin.part' '$WHISPER/ggml-model.bin'
+    cd / && rm -rf \"\$T\""
+fi
+
 passo "Chave mestra das chaves (criptografada pelo systemd, nunca aparece na tela)"
 mkdir -p /etc/openmausbot && chmod 700 /etc/openmausbot
 if [ ! -f "$CRED" ]; then
