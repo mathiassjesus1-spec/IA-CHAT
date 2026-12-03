@@ -104,8 +104,10 @@ export class SpeechClips {
   private chunks: Float32Array[] = [];
   private tooLong = false;
   private voiced = 0;
+  private voicedLevel = 0;
 
-  constructor(private readonly onClip: (clip: Float32Array) => void, private readonly chunkMs = (CHUNK / SAMPLE_RATE) * 1000) {}
+  /** `score`: how far the voice stood above this device's own background noise. The nearer device hears it higher. */
+  constructor(private readonly onClip: (clip: Float32Array, score: number) => void, private readonly chunkMs = (CHUNK / SAMPLE_RATE) * 1000) {}
 
   push(chunk: Float32Array): void {
     let sum = 0;
@@ -121,12 +123,16 @@ export class SpeechClips {
         this.started = true;
         this.quiet = 0;
         this.voiced = this.loud;
+        this.voicedLevel = level * this.loud;
         this.tooLong = false;
       } else if (this.chunks.length > PREROLL_CHUNKS) this.chunks.shift();
       return;
     }
     this.quiet = speaking ? 0 : this.quiet + 1;
-    if (speaking) this.voiced += 1;
+    if (speaking) {
+      this.voiced += 1;
+      this.voicedLevel += level;
+    }
     const length = this.chunks.length * this.chunkMs;
     if (length > MAX_CLIP_MS) {
       // Long talk is not a call phrase: drop it and wait for quiet before listening again.
@@ -141,7 +147,7 @@ export class SpeechClips {
         clip.set(part, at);
         at += part.length;
       }
-      this.onClip(clip);
+      this.onClip(clip, this.voicedLevel / this.voiced / Math.max(this.floor, 0.001));
     }
     this.started = false;
     this.loud = 0;
@@ -188,7 +194,7 @@ const watchers = new Set<() => void>();
 let bots: WakeBot[] = [];
 let phrases: WakePhrase[] = [];
 let busy = false;
-let onHit: ((hit: WakeHit) => void) | null = null;
+let onHit: ((hit: WakeHit, score: number) => void) | null = null;
 let generation = 0;
 let microphone: MediaStream | null = null;
 let context: AudioContext | null = null;
@@ -225,7 +231,7 @@ export function setWakeEnabled(enabled: boolean): void {
 }
 
 /** Called by the screen: the bots that can be called, whether a call owns the microphone, and what a hit does. */
-export function updateWake(input: { bots: WakeBot[]; busy: boolean; onHit: (hit: WakeHit) => void }): void {
+export function updateWake(input: { bots: WakeBot[]; busy: boolean; onHit: (hit: WakeHit, score: number) => void }): void {
   onHit = input.onHit;
   const names = input.bots.map((bot) => `${bot.id}:${bot.name}:${bot.threadId}`).join("|");
   if (names !== bots.map((bot) => `${bot.id}:${bot.name}:${bot.threadId}`).join("|")) {
@@ -256,8 +262,8 @@ async function listen(): Promise<void> {
     context = audio;
     const source = audio.createMediaStreamSource(stream);
     const processor = audio.createScriptProcessor(CHUNK, 1, 1);
-    const clips = new SpeechClips((clip) => {
-      if (mine === generation) queue = queue.then(() => recognize(clip, mine)).catch(() => undefined);
+    const clips = new SpeechClips((clip, score) => {
+      if (mine === generation) queue = queue.then(() => recognize(clip, score, mine)).catch(() => undefined);
     }, (CHUNK / audio.sampleRate) * 1000);
     processor.onaudioprocess = (event) => {
       if (mine === generation) clips.push(new Float32Array(event.inputBuffer.getChannelData(0)));
@@ -275,7 +281,7 @@ async function listen(): Promise<void> {
   }
 }
 
-async function recognize(clip: Float32Array, mine: number): Promise<void> {
+async function recognize(clip: Float32Array, score: number, mine: number): Promise<void> {
   if (mine !== generation || !phrases.length) return;
   if (deps.now() - lastHit < HIT_COOLDOWN_MS) return;
   const loaded = await ensureModel(mine);
@@ -308,7 +314,7 @@ async function recognize(clip: Float32Array, mine: number): Promise<void> {
   if (hit) {
     lastHit = deps.now();
     set({ heard: texts[0] ?? "" });
-    onHit?.(hit);
+    onHit?.(hit, score);
     restartIdle();
     return;
   }

@@ -58,4 +58,16 @@ describe("SpeechClips", () => {
     feed(clips, 0.001, 600);
     expect(got).toHaveLength(0);
   });
+
+  it("scores the same phrase higher on the device nearer to him", () => {
+    const scores: number[] = [];
+    for (const level of [0.05, 0.3]) {
+      const clips = new SpeechClips((_clip, score) => scores.push(score), 64);
+      feed(clips, 0.005, 1000);
+      feed(clips, level, 900);
+      feed(clips, 0.005, 600);
+    }
+    expect(scores).toHaveLength(2);
+    expect(scores[1]).toBeGreaterThan(scores[0] * 3);
+  });
 });

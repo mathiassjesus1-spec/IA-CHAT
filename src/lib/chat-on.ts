@@ -21,9 +21,11 @@ export interface ChatOnView {
   notice: string | null;
   /** False when this page may not use Chat on (no admin rights). */
   available: boolean;
+  /** Chat on is running on another device: this one keeps quiet (no voice wake here meanwhile). */
+  elsewhere: boolean;
 }
 
-const IDLE: ChatOnView = { phase: "idle", speaking: false, muted: false, caption: "", heard: "", waiting: 0, notice: null, available: false };
+const IDLE: ChatOnView = { phase: "idle", speaking: false, muted: false, caption: "", heard: "", waiting: 0, notice: null, available: false, elsewhere: false };
 const CAPTION_CHARS = 200;
 const DEVICE_KEY = "omb-chat-on-device";
 const ICE_WAIT_MS = 4_000;
@@ -69,6 +71,23 @@ export function chatOnDevice(): string {
   }
 }
 
+/**
+ * More than one device may hear the same "nome on" (the PC and the phone in one room). The server picks one: the device
+ * that heard it clearest. Only the winner answers. When the server can't be asked, this device answers.
+ */
+export async function claimWake(score: number): Promise<boolean> {
+  try {
+    const { win } = await api<{ win?: unknown }>("/api/live/wake-claim", {
+      method: "POST",
+      body: JSON.stringify({ device: chatOnDevice(), score: Math.min(10_000, Math.round(score * 100) / 100) }),
+      timeoutMs: 8_000,
+    });
+    return Boolean(win);
+  } catch {
+    return true;
+  }
+}
+
 /** Follows the server's Chat on frames: a pause or end said by voice, and a wake while paused. */
 export function watchChatOn(): () => void {
   stopFrames?.();
@@ -87,7 +106,8 @@ export function watchChatOn(): () => void {
 }
 
 function onServerState(state: ChatOnState): void {
-  set({ waiting: state.waiting });
+  const running = state.status === "live" || state.status === "connecting";
+  set({ waiting: state.waiting, elsewhere: running && view.phase !== "live" && view.phase !== "starting" });
   // While this page is still opening the call, its own start answers for it: a frame from before that start is stale.
   if ((state.status === "paused" || state.status === "idle") && view.phase === "live") {
     // Paused or ended on the server (by voice, or past a spending cap): this page lets go too.
@@ -104,7 +124,7 @@ export async function startChatOn(): Promise<void> {
   if (view.phase === "starting" || view.phase === "live") return;
   release();
   const mine = ++generation;
-  set({ phase: "starting", notice: null, caption: "", heard: "", speaking: false, muted: false });
+  set({ phase: "starting", notice: null, caption: "", heard: "", speaking: false, muted: false, elsewhere: false });
   try {
     if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") throw new Error(t("chatOn.noDevice"));
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });

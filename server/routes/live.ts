@@ -13,6 +13,7 @@ import { LiveCallBusyError, type LiveCallController } from "../live-call-control
 import { LIVE_CODEX_REFUSAL } from "../live-access.ts";
 import { RELAY_POLL_MS } from "../live-fish.ts";
 import { ChatOnError, type ChatOn } from "../chat-on.ts";
+import { WakeClaims } from "../wake-claim.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
@@ -41,6 +42,7 @@ const chatOnStartBody = z.object({
   device: z.string().regex(/^[\w-]{1,80}$/).optional(),
 }).strict();
 const chatOnEndBody = z.object({ pause: z.boolean() }).strict();
+const wakeClaimBody = z.object({ device: z.string().regex(/^[\w-]{1,80}$/), score: z.number().finite().min(0).max(10_000) }).strict();
 
 const id = z.string().regex(/^[\w-]{1,120}$/);
 const sessionBody = z.object({
@@ -112,9 +114,15 @@ async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]):
 }
 
 export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
+  const wakeClaims = new WakeClaims();
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/live/")) return PASS;
 
+    if (method === "POST" && path === "/api/live/wake-claim") {
+      const parsed = wakeClaimBody.safeParse(await bodyOf(req, readBody));
+      if (!parsed.success) return json(res, 400, { error: "The request was not valid." });
+      return json(res, 200, { win: await wakeClaims.claim(parsed.data.device, parsed.data.score) });
+    }
     if (method === "GET" && path === "/api/live/wake-model") {
       const file = (deps.wakeModel ?? voskModelPath)();
       if (!file) return json(res, 404, { error: "The voice wake model is not installed on the server. Run the server update." });
