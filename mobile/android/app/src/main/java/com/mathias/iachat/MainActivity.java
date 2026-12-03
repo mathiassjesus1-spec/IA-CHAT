@@ -197,6 +197,7 @@ public class MainActivity extends Activity {
         principal.removeCallbacks(soltarSeSemJanela);
         if (app != null) {
             Ligacao.escutar(app, false);
+            Ligacao.trabalho(app, "", "");
             Ligacao.parar(app);
         }
         if (pagina == null) return;
@@ -213,7 +214,7 @@ public class MainActivity extends Activity {
 
     /** After a Hang up from the island with the window closed: the page goes too, so the microphone can't stay on. */
     private static final Runnable soltarSeSemJanela = () -> {
-        if (atual.get() == null && !Ligacao.ativa() && !Ligacao.escutando()) soltarPagina();
+        if (atual.get() == null && !Ligacao.mantem()) soltarPagina();
     };
 
     static void soltarDepoisSeSemJanela() {
@@ -479,7 +480,7 @@ public class MainActivity extends Activity {
                 if (!daPagina()) return;
                 if (app != null) Ligacao.parar(app);
                 // The call is over, nothing listens and no window shows the page: let it go, nothing stays in memory.
-                if (atual.get() == null && !Ligacao.escutando()) soltarPagina();
+                if (atual.get() == null && !Ligacao.mantem()) soltarPagina();
             });
         }
 
@@ -492,7 +493,34 @@ public class MainActivity extends Activity {
                 if (ligado) {
                     MainActivity tela = atual.get();
                     if (tela != null) tela.pedirAvisos();
-                } else if (atual.get() == null && !Ligacao.ativa()) {
+                } else if (atual.get() == null && !Ligacao.mantem()) {
+                    soltarPagina();
+                }
+            });
+        }
+
+        /** A bot is working ({"titulo","texto"}), or none is (empty): the island shows it, with the window closed too. */
+        @JavascriptInterface
+        public void trabalho(String json) {
+            principal.post(() -> {
+                if (!daPagina() || app == null) return;
+                String titulo = "";
+                String texto = "";
+                try {
+                    if (json != null && !json.isEmpty()) {
+                        JSONObject j = new JSONObject(json);
+                        titulo = j.optString("titulo", "");
+                        texto = j.optString("texto", "");
+                    }
+                } catch (Exception ignorado) {
+                }
+                if (titulo.length() > 60) titulo = titulo.substring(0, 60);
+                if (texto.length() > 140) texto = texto.substring(0, 140);
+                Ligacao.trabalho(app, titulo, texto);
+                if (!titulo.isEmpty()) {
+                    MainActivity tela = atual.get();
+                    if (tela != null) tela.pedirAvisos();
+                } else if (atual.get() == null && !Ligacao.mantem()) {
                     soltarPagina();
                 }
             });
@@ -507,8 +535,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (atual.get() == this) atual = new WeakReference<>(null);
-        if (pagina != null && pagina == web && (Ligacao.ativa() || Ligacao.escutando())) {
-            // The window closes during a call or while the ear listens: the page goes on behind the notification.
+        if (pagina != null && pagina == web && Ligacao.mantem()) {
+            // The window closes during a call, while the ear listens or a bot works: the page goes on behind the notification.
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             paginaContexto.setBaseContext(getApplicationContext());
             web = null;

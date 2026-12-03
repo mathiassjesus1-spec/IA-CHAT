@@ -44,6 +44,10 @@ public class Ligacao extends Service {
 
     private static boolean ativa = false;
     private static boolean escutando = false;
+    private static boolean trabalhando = false;
+    private static String tituloTrabalho = "";
+    private static String textoTrabalho = "";
+    private static long desdeTrabalho = 0;
     private static boolean rodando = false;
     private static String titulo = "IA-CHAT";
     private static String texto = "";
@@ -63,6 +67,35 @@ public class Ligacao extends Service {
 
     static boolean escutando() { return escutando; }
 
+    /** A call, the ear or a bot's work is on: the service, and the page behind it, stay. */
+    static boolean mantem() { return ativa || escutando || trabalhando; }
+
+    /**
+     * A bot is working (or asks for approval, or just finished): the island shows it, with no call. An empty title
+     * means no bot is working now.
+     */
+    static void trabalho(Context c, String novoTitulo, String novoTexto) {
+        app = c.getApplicationContext();
+        if (novoTitulo.isEmpty()) {
+            if (!trabalhando) return;
+            trabalhando = false;
+            if (ativa) return;
+            servico();
+            return;
+        }
+        boolean mudou = !novoTitulo.equals(tituloTrabalho) || !novoTexto.equals(textoTrabalho);
+        tituloTrabalho = novoTitulo;
+        textoTrabalho = novoTexto;
+        if (!trabalhando) {
+            trabalhando = true;
+            desdeTrabalho = System.currentTimeMillis();
+            servico();
+            return;
+        }
+        if (!rodando) servico();
+        else if (mudou && !ativa) atualizarAgora();
+    }
+
     /** The voice wake is on (or off) in the page: the phone keeps listening with the screen off and the window closed. */
     static void escutar(Context c, boolean ligar) {
         app = c.getApplicationContext();
@@ -74,7 +107,7 @@ public class Ligacao extends Service {
     /** Runs the service while a call or the listening is on, and stops it, its locks and its notification when neither is. */
     private static void servico() {
         if (app == null) return;
-        if (!ativa && !escutando) {
+        if (!mantem()) {
             principal.removeCallbacks(atualizarDepois);
             rodando = false;
             app.stopService(new Intent(app, Ligacao.class));
@@ -141,7 +174,7 @@ public class Ligacao extends Service {
     }
 
     private static void atualizarAgora() {
-        if ((!ativa && !escutando) || app == null) return;
+        if (!mantem() || app == null) return;
         ultimaAtualizacao = SystemClock.elapsedRealtime();
         try {
             gerente(app).notify(ID, montar(app));
@@ -190,8 +223,40 @@ public class Ligacao extends Service {
             .build();
     }
 
+    /**
+     * A bot working, no call: the island with the mascot and what it does, and the time since it started. Same channel
+     * and same notification as the call (one island, one owner), silent.
+     */
+    private static Notification montarTrabalho(Context c) {
+        garantirCanal(c);
+        PendingIntent abrir = PendingIntent.getActivity(c, 45,
+            new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int foto = R.drawable.ic_ilha_bicho;
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CANAL) : new Notification.Builder(c);
+        b.setSmallIcon(R.drawable.ic_stat_bicho)
+            .setColor(0xFF3B82F6)
+            .setContentTitle(tituloTrabalho)
+            .setContentText(textoTrabalho)
+            .setContentIntent(abrir)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(desdeTrabalho)
+            .setUsesChronometer(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setLargeIcon(Icon.createWithBitmap(desenhar(c, foto)))
+            .addExtras(IlhaReal.extras(c, tituloTrabalho, textoTrabalho, foto, new IlhaReal.Botao[0]));
+        if (escutando) {
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_stat_bicho), "Parar de ouvir",
+                AcaoReceptor.acao(c, AcaoReceptor.PARAR_ESCUTA, 44)).build());
+        }
+        return b.build();
+    }
+
     static Notification montar(Context c) {
-        if (!ativa) return montarEscuta(c);
+        if (!ativa) return trabalhando ? montarTrabalho(c) : montarEscuta(c);
         garantirCanal(c);
         PendingIntent abrir = PendingIntent.getActivity(c, 40,
             new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
@@ -249,7 +314,7 @@ public class Ligacao extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         app = getApplicationContext();
         instancia = this;
-        if (!ativa && !escutando) {
+        if (!mantem()) {
             // Hung up before the service started: leave at once.
             stopSelf();
             return START_NOT_STICKY;
@@ -270,6 +335,7 @@ public class Ligacao extends Service {
             } catch (RuntimeException deNovo) {
                 ativa = false;
                 escutando = false;
+                trabalhando = false;
                 stopSelf();
                 return START_NOT_STICKY;
             }

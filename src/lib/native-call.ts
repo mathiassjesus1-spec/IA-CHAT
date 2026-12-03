@@ -7,6 +7,20 @@ export interface NativeCallBridge {
   fim(): void;
   /** Older apps don't have it. */
   ouvindo?(on: boolean): void;
+  /** A bot's work on the island ({"titulo","texto"}), or "" for none. Apps before 0.3.1 don't have it. */
+  trabalho?(json: string): void;
+}
+
+export interface WorkBot {
+  name: string;
+  busy?: boolean;
+  activity?: string;
+  tasks?: ReadonlyArray<{ title?: string; busy?: boolean; activity?: string }>;
+}
+
+export interface NativeWorkInfo {
+  titulo: string;
+  texto: string;
 }
 
 export interface NativeCallInfo {
@@ -48,6 +62,32 @@ function state(connecting: boolean, muted: boolean, speaking: boolean): string {
   if (connecting) return "Conectando";
   if (muted) return "Microfone desligado";
   return speaking ? "Falando" : "Ouvindo";
+}
+
+/** The bots working now, each with what it works on; a bot waiting for his approval comes first. */
+export function workingBots(bots: readonly WorkBot[]): Array<{ name: string; task: string; asks: boolean }> {
+  const out: Array<{ name: string; task: string; asks: boolean }> = [];
+  for (const bot of bots) {
+    const tasks = bot.tasks ?? [];
+    const asking = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
+    const task = tasks.find((one) => one.activity === "waiting-on-you") ?? tasks.find((one) => one.busy || one.activity === "working");
+    if (!asking && !bot.busy && !task) continue;
+    out.push({ name: bot.name.trim() || "Bot", task: task?.title?.trim() ?? "", asks: asking });
+  }
+  return out.sort((a, b) => Number(b.asks) - Number(a.asks));
+}
+
+/** What the island shows while no call is on: who works, who asks for approval, or who just finished. */
+export function nativeWorkInfo(working: ReturnType<typeof workingBots>, finished: string | null): NativeWorkInfo | null {
+  const first = working[0];
+  if (first?.asks) return { titulo: `${first.name} pede aprovação`, texto: first.task || "Abra para responder" };
+  if (working.length === 1) return { titulo: `${first.name} trabalhando`, texto: first.task };
+  if (working.length > 1) return { titulo: `${working.length} robôs trabalhando`, texto: names(working.map((bot) => bot.name)) };
+  return finished ? { titulo: `${finished} terminou`, texto: "" } : null;
+}
+
+function names(list: string[]): string {
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} e ${list.at(-1)}`;
 }
 
 export const NATIVE_ACTION_EVENT = "iachat-nativo";

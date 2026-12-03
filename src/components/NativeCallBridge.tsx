@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { pauseChatOn, setChatOnMuted, useChatOn } from "@/lib/chat-on";
 import { hangUpLiveCall, isLiveCallRunning, setLiveMuted, useLiveMedia } from "@/lib/live-call-media";
-import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo } from "@/lib/native-call";
+import { NATIVE_ACTION_EVENT, nativeBridge, nativeCallInfo, nativeWorkInfo, workingBots } from "@/lib/native-call";
 import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { useStoreSelector } from "@/state/store-select";
 
 const SPEAKING_HOLD_MS = 1_200;
+/** How long "X terminou" stays on the island; it also keeps the page up while a finished result wakes Chat on. */
+const FINISHED_MS = 12_000;
+const WORK_OFF_MS = 1_500;
 
 /** Tells the Android app about the call on now, so it stays alive with the screen off and shows on the island. */
 export function NativeCallBridge() {
@@ -59,6 +62,38 @@ export function NativeCallBridge() {
       bridge.ouvindo(listening);
     } catch {}
   }, [listening]);
+
+  // A bot working shows on the island too, with no call, and keeps the page up with the window closed.
+  const workingKey = useStoreSelector((state) => JSON.stringify(workingBots(state.bots)));
+  const [finished, setFinished] = useState<string | null>(null);
+  const before = useRef<string[]>([]);
+  useEffect(() => {
+    const now = (JSON.parse(workingKey) as ReturnType<typeof workingBots>).map((bot) => bot.name);
+    const gone = before.current.filter((name) => !now.includes(name));
+    before.current = now;
+    if (now.length) setFinished(null);
+    else if (gone.length) setFinished(gone.at(-1)!);
+  }, [workingKey]);
+  useEffect(() => {
+    if (!finished) return;
+    const timer = setTimeout(() => setFinished(null), FINISHED_MS);
+    return () => clearTimeout(timer);
+  }, [finished]);
+  const work = nativeWorkInfo(JSON.parse(workingKey) as ReturnType<typeof workingBots>, finished);
+  const workJson = work ? JSON.stringify(work) : "";
+  useEffect(() => {
+    const bridge = nativeBridge();
+    if (!bridge?.trabalho) return;
+    const send = () => {
+      try {
+        bridge.trabalho!(workJson);
+      } catch {}
+    };
+    // "Nobody works" waits a moment: between "working" and "finished" it would make the phone drop the island and the page.
+    if (workJson) return send();
+    const timer = setTimeout(send, WORK_OFF_MS);
+    return () => clearTimeout(timer);
+  }, [workJson]);
 
   // Mute and Hang up tapped on the island.
   const latest = useRef({ botCall, chatOn, botMuted: media.muted, chatMuted: chat.muted });

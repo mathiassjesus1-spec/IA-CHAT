@@ -126,8 +126,31 @@ function onServerState(state: ChatOnState): void {
   }
   if (state.status === "paused" && view.phase === "idle") set({ phase: "paused" });
   if (state.status === "idle" && view.phase === "paused") set({ phase: "idle" });
-  if (state.wake && view.phase === "paused" && state.device === chatOnDevice()) void startChatOn();
+  lastWake = Boolean(state.wake) && state.status === "paused";
+  if (!lastWake || view.phase !== "paused") {
+    if (fallback) clearTimeout(fallback);
+    fallback = null;
+    return;
+  }
+  if (!state.device || state.device === chatOnDevice()) {
+    void startChatOn();
+    return;
+  }
+  // The device that started it is off or closed: if it hasn't picked up in a few seconds, the one in front of him does
+  // (one device only, as for the voice wake).
+  fallback ??= setTimeout(() => {
+    fallback = null;
+    if (!lastWake || view.phase !== "paused") return;
+    void claimWake(1).then((win) => {
+      if (win && lastWake && view.phase === "paused") void startChatOn();
+    });
+  }, WAKE_FALLBACK_MS);
 }
+
+/** How long the device that started Chat on gets to pick up a result before another device does. */
+export const WAKE_FALLBACK_MS = 6_000;
+let lastWake = false;
+let fallback: ReturnType<typeof setTimeout> | null = null;
 
 export async function startChatOn(): Promise<void> {
   if (view.phase === "starting" || view.phase === "live") return;
