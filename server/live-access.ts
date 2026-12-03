@@ -7,6 +7,7 @@ import { liveProvider } from "./live-config.ts";
 
 export const LIVE_CODEX_REFUSAL = "Codex Live calls require the local macOS app with Codex set up in Settings → AI.";
 export const LIVE_AZURE_REFUSAL = "Live calls here go through Azure OpenAI, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
+export const LIVE_REALTIME_REFUSAL = "Live calls here use OpenAI's Realtime model, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
 export const LIVE_CUSTOM_REFUSAL = "Live calls here go through a custom endpoint, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
 export const LIVE_FISH_REFUSAL = "Live calls here go through Fish Audio, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
 export const LIVE_GEMINI_REFUSAL = "Live calls here go through Gemini, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";

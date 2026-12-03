@@ -6934,6 +6934,8 @@
   "call.live.disclosureFish": "Uma chamada ao vivo envia sua voz para o Fish Audio, junto com as mensagens recentes da conversa, as respostas do bot e os detalhes de qualquer aprovação que ele pedir. Este app repassa ao bot o que o Fish Audio ouve. A chave do Fish Audio fica no seu computador.",
   "call.live.disclosureFishCloud": "Uma chamada ao vivo envia sua voz para o Fish Audio, junto com as mensagens recentes da conversa, as respostas do bot e os detalhes de qualquer aprovação que ele pedir. Este app repassa ao bot o que o Fish Audio ouve. A chave do Fish Audio fica no Cloud.",
   "call.live.provider.gemini": "Gemini Live",
+  "call.live.openaiModel": "Modelo",
+  "call.live.realtimeHint": "O Realtime é pago por uso com a sua chave da OpenAI. Cada ligação para em US$ 0,50 e o mês em US$ 10. No mudo, não gasta nada.",
   "call.live.geminiHint": "As chamadas pelo Gemini Live funcionam no app para computador e no navegador, para o dono deste computador. Elas usam a chave de API do Gemini que as vozes do Gemini usam.",
   "call.live.geminiKey": "Chave do Gemini",
   "call.live.geminiNeedsKey": "Adicione sua chave de API do Gemini pela opção “Trocar chave”. As vozes do Gemini usam a mesma chave.",

@@ -7,7 +7,15 @@ import type { LiveProvider, LiveSettings } from "../../shared/wire";
 import { Select } from "./Select";
 import { KEY_FIELD } from "./keys/KeyRow";
 
-type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "customEndpoint" | "customModel">>;
+type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "customEndpoint" | "customModel" | "openaiModel">>;
+
+/** The models an OpenAI call can use: GPT-Live, then OpenAI's Realtime API (paid per use, capped per call and per month). */
+const OPENAI_CALL_MODELS = [
+  { id: "gpt-live-1.1", label: "GPT-Live 1.1" },
+  { id: "gpt-live-1", label: "GPT-Live 1" },
+  { id: "gpt-realtime-2.1", label: "Realtime 2.1" },
+  { id: "gpt-realtime-mini", label: "Realtime mini" },
+] as const;
 
 const FIELD = KEY_FIELD;
 
@@ -56,6 +64,22 @@ export function LiveProviderSettings({ locked = false, onSaving }: { locked?: bo
           <option value="custom">{t("call.live.provider.custom")}</option>
         </Select>
       </label>
+      {provider === "openai" && (
+        <label className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-medium leading-[18px] text-ink">{t("call.live.openaiModel")}</span>
+          <Select
+            size="sm"
+            value={live.openaiModel ?? "gpt-live-1.1"}
+            disabled={saving || locked}
+            onChange={(event) => void save({ openaiModel: event.target.value })}
+          >
+            {OPENAI_CALL_MODELS.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+          </Select>
+        </label>
+      )}
+      {provider === "openai" && live.openaiModel?.startsWith("gpt-realtime") && (
+        <div className="text-[12px] leading-4 text-ink-secondary">{t("call.live.realtimeHint")}</div>
+      )}
       {(provider === "azure" || provider === "custom") && (
         <EndpointForm key={provider} custom={provider === "custom"} live={live} disabled={saving || locked} save={save} />
       )}

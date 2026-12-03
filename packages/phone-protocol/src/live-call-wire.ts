@@ -64,8 +64,10 @@ export interface LiveCallRecord {
  * resource, a Fish Audio Live 3 agent the harness sets up on the person's Fish Audio account, whose session the client joins with Fish's SDK,
  * the Gemini Live API on the person's Gemini key, which the client reaches with a single-use token the harness creates, or an
  * ElevenLabs agent the harness sets up on the person's ElevenLabs account, which the client reaches with a signed URL, or
- * "custom": an OpenAI-compatible server the person names (a gateway that serves the GPT-Live API), reached like OpenAI. */
-export type LiveProvider = "openai" | "azure" | "fish" | "gemini" | "elevenlabs" | "custom" | "codex";
+ * "custom": an OpenAI-compatible server the person names (a gateway that serves the GPT-Live API), reached like OpenAI.
+ * "realtime" is never saved as the choice: it is an OpenAI call whose model (`openaiModel`) is a Realtime model such as
+ * gpt-realtime-2.1, which the harness opens on OpenAI's Realtime API and follows through its own control socket. */
+export type LiveProvider = "openai" | "azure" | "fish" | "gemini" | "elevenlabs" | "custom" | "codex" | "realtime";
 
 /** A bot can choose GPT-Live or Fish Live 3 while sharing the workspace's provider credentials. */
 export type BotLiveOverride = { provider: "openai" } | { provider: "fish"; fishAgentId?: string };
@@ -103,6 +105,8 @@ export interface LiveSettings {
   geminiVoice?: string;
   /** The Gemini Live model for "gemini" calls; absent means Gemini's default. */
   geminiModel?: string;
+  /** The model of OpenAI calls: a GPT-Live model (absent means gpt-live-1.1) or a Realtime model such as gpt-realtime-2.1. */
+  openaiModel?: string;
   readTypedReplies: boolean;
   idleMinutes: number;
   /** Opts direct OpenAI GPT-Live WebRTC calls into speech-wake standby; absent or false keeps active inference. */
