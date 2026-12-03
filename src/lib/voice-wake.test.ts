@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpeechClips, wakeMatch, wakePhrases } from "./voice-wake";
+import { SpeechClips, wakeLong, wakeMatch, wakePhrases } from "./voice-wake";
 
 const BOTS = [
   { id: "dlab", name: "Dlab", threadId: "t-dlab" },
@@ -23,6 +23,20 @@ describe("wake phrases", () => {
     expect(wakeMatch(["grok on", "chat on"], phrases)).toBeNull();
     expect(wakeMatch(["on"], phrases)).toBeNull();
     expect(wakeMatch([], phrases)).toBeNull();
+  });
+
+  it("opens Chat on when the model hears only \"chat\", or the phrase split in two, but never a bot without its on", () => {
+    const phrases = wakePhrases(BOTS);
+    expect(wakeMatch(["chat"], phrases)).toEqual({ kind: "chat" });
+    expect(wakeMatch(["chat", "on"], phrases)).toEqual({ kind: "chat" });
+    expect(wakeMatch(["grok"], phrases)).toBeNull();
+    expect(wakeMatch(["chat [unk]"], phrases)).toBeNull();
+    expect(wakeMatch(["chato"], phrases)).toBeNull();
+  });
+
+  it("takes only a clip as long as saying \"nome on\" (spoken audio: 640 to 960 ms; \"tchau\" 512, a sentence 2.1 s and up)", () => {
+    expect([640, 832, 960].every(wakeLong)).toBe(true);
+    expect([448, 512, 2112, 2368].some(wakeLong)).toBe(false);
   });
 });
 
