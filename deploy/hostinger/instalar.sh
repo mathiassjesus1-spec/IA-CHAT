@@ -38,6 +38,11 @@ tailscale status >/dev/null 2>&1 || tailscale up
 id $USUARIO >/dev/null 2>&1 || useradd --create-home --shell /bin/bash $USUARIO
 tailscale set --operator=$USUARIO
 
+passo "Docker (o Computador do Bot: desktop Linux com navegador, só em portas locais)"
+command -v docker >/dev/null || apt-get install -y -qq docker.io
+systemctl enable --now docker >/dev/null 2>&1 || true
+usermod -aG docker $USUARIO
+
 passo "Firewall: só o Tailscale entra (o Console web da Hostinger continua funcionando)"
 ufw --force reset >/dev/null
 ufw default deny incoming >/dev/null
