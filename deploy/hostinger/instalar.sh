@@ -130,7 +130,11 @@ systemctl daemon-reload
 systemctl enable --now openmausbot
 systemctl restart openmausbot
 
+passo "Atualização automática (confere o GitHub a cada 5 minutos, nunca no meio de uma ligação)"
+MAUSBOT_RAMO="$RAMO" bash "$(dirname "$(readlink -f "$0")")/atualizar-sozinho.sh" --ligar
+
 passo "Pronto"
 echo "Falta entrar com o Claude (uma vez):   sudo -iu $USUARIO .local/bin/claude"
 echo "Para ligar um aparelho:                 sudo -iu $USUARIO .local/bin/openmausbot pair"
+echo "Log das atualizações sozinhas:         tail -n 20 /var/log/mausbot-atualiza.log"
 echo "Terminal: o Console web da Hostinger, ou com o Tailscale ligado no PC: ssh root@$(tailscale ip -4 2>/dev/null | head -1)"
