@@ -68,7 +68,7 @@ OCUPADO=$(curl -s --max-time 5 "http://127.0.0.1:${PORTA:-8799}/api/live/call" "
 {
   echo "== $(date '+%d/%m %H:%M') versão nova ${NOVO:0:7} no ramo $RAMO"
   git -C "$FONTE_ROOT" fetch --depth 1 origin "$RAMO"
-  git -C "$FONTE_ROOT" checkout -B "$RAMO" FETCH_HEAD
+  git -C "$FONTE_ROOT" reset --hard FETCH_HEAD
   if MAUSBOT_RAMO="$RAMO" bash "$FONTE_ROOT/deploy/hostinger/instalar.sh"; then
     sleep 20
     if systemctl is-active --quiet openmausbot; then
