@@ -7,6 +7,7 @@ import {
 import { intlLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { liveDisclosure, liveKeyCopy, liveKeyFormKey } from "@/lib/call-mode";
+import { setWakeEnabled, useWake } from "@/lib/voice-wake";
 import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import type { LiveHistoryLimits, LiveSettings } from "../../shared/wire";
 import { LiveKeySetup } from "./LiveKeySetup";
@@ -37,6 +38,7 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
   const [providerSaving, setProviderSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const typedHintId = useId();
+  const wake = useWake();
   // Stable, so this callback ref runs once when the popover mounts, not on every save.
   const focusOnOpen = useCallback((dialog: HTMLDivElement | null) => {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
@@ -156,6 +158,11 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
         />
       </label>
       <div id={typedHintId} className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.readTypedHint")}</div>
+      <label className="flex items-center justify-between gap-2">
+        <span className="text-ink-secondary">{t("chatOn.wakeSetting")}</span>
+        <input type="checkbox" checked={wake.enabled} onChange={(event) => setWakeEnabled(event.target.checked)} />
+      </label>
+      <div className="-mt-2 text-[12px] text-ink-tertiary">{t("chatOn.wakeHint")}</div>
       <label className="flex items-center justify-between gap-2">
         <span className="text-ink-secondary">{t("call.live.idle")}</span>
         <Select

@@ -1,17 +1,41 @@
 import { useEffect } from "react";
+import { Ear } from "lucide-react";
 import { AudioLines, Mic, MicOff, Pause, Play, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { endChatOn, pauseChatOn, setChatOnMuted, startChatOn, useChatOn, watchChatOn } from "@/lib/chat-on";
-import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
+import { isLiveCallRunning, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
+import { updateWake, useWake, type WakeBot, type WakeHit } from "@/lib/voice-wake";
+import { useStoreSelector } from "@/state/store-select";
+import type { LiveProvider } from "../../shared/wire";
+
+type CallableBot = WakeBot & { provider?: LiveProvider };
+const sameBots = (a: CallableBot[], b: CallableBot[]) => a.length === b.length
+  && a.every((bot, index) => bot.id === b[index].id && bot.name === b[index].name && bot.threadId === b[index].threadId && bot.provider === b[index].provider);
 
 /** The separate voice (server/chat-on.ts): a small button while off, the caption and controls while on. */
 export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
   const chat = useChatOn();
   const media = useLiveMedia();
+  const wake = useWake();
+  const bots = useStoreSelector((state) => state.bots.map((bot): CallableBot => ({ id: bot.id, name: bot.name, threadId: bot.threadId, provider: bot.liveOverride?.provider })), sameBots);
+  const provider = useStoreSelector((state) => state.config?.live?.provider);
   useEffect(() => watchChatOn(), []);
-  if (!chat.available) return null;
   const botCall = isLiveCallRunning(media.phase);
+  const chatBusy = chat.phase === "live" || chat.phase === "starting";
+  useEffect(() => {
+    // "Chat on" only for whoever may use it; a bot's name works for anyone who can call.
+    const onHit = (hit: WakeHit) => {
+      if (hit.kind === "chat") {
+        if (chat.available) void startChatOn();
+        return;
+      }
+      const bot = bots.find((candidate) => candidate.id === hit.botId);
+      void startLiveCall({ botId: hit.botId, threadId: hit.threadId, provider: bot?.provider ?? provider });
+    };
+    updateWake({ bots, busy: botCall || chatBusy, onHit });
+  }, [bots, provider, botCall, chatBusy, chat.available]);
+  if (!chat.available) return null;
   const round = "flex shrink-0 items-center justify-center rounded-full p-1.5";
   const on = chat.phase === "live" || chat.phase === "starting";
 
@@ -31,8 +55,12 @@ export function ChatOnPill({ iconOnly = false }: { iconOnly?: boolean }) {
         >
           <AudioLines className="size-4 text-accent" />
           {!iconOnly && <span className="truncate">{t("chatOn.start")}</span>}
+          {wake.status === "listening" || wake.status === "loading" ? (
+            <Ear className={cn("size-3.5 shrink-0 text-ink-tertiary", !iconOnly && "ml-auto")} aria-label={t("chatOn.wakeListening")} />
+          ) : null}
         </button>
         {chat.notice && !iconOnly && <p className="px-1 text-[11px] text-danger">{chat.notice}</p>}
+        {wake.notice && !iconOnly && <p className="px-1 text-[11px] text-danger">{t(wake.notice === "mic" ? "chatOn.wake.mic" : wake.notice === "model" ? "chatOn.wake.model" : "chatOn.wake.failed")}</p>}
       </div>
     );
   }

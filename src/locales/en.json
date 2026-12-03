@@ -12694,5 +12694,11 @@
   "chatOn.micBlocked": "The microphone is blocked for the app. Allow it and try again.",
   "chatOn.dropped": "The connection dropped. Try again.",
   "chatOn.couldNotStart": "Chat on could not start.",
-  "chatOn.clickToHear": "Click anywhere to hear it."
+  "chatOn.clickToHear": "Click anywhere to hear it.",
+  "chatOn.wakeSetting": "Call by voice on this device",
+  "chatOn.wakeHint": "Say \"Chat on\" or a bot's name and \"on\". The microphone listens only for these names, on this device, at no cost. Off, nothing stays loaded.",
+  "chatOn.wakeListening": "Listening for \"name on\"",
+  "chatOn.wake.mic": "The microphone is blocked, so calling by voice is off.",
+  "chatOn.wake.failed": "Calling by voice could not start.",
+  "chatOn.wake.model": "The voice model is not on the server yet. Run the server update."
 }

@@ -81,6 +81,19 @@ if [ ! -x "$WHISPER/whisper-cli" ] || [ ! -s "$WHISPER/ggml-model.bin" ]; then
     cd / && rm -rf \"\$T\""
 fi
 
+passo "Modelo do Vosk (chamar o Chat on pela voz no PC; o PC só baixa quando você liga a escuta)"
+VOSK=$CASA/.local/share/vosk
+if [ ! -s "$VOSK/vosk-model-small-pt-0.3.tar.gz" ]; then
+  apt-get install -y -qq unzip >/dev/null
+  sudo -iu $USUARIO bash -c "set -e
+    T=\$(mktemp -d) && mkdir -p '$VOSK' && cd \"\$T\"
+    curl -fsSL -o modelo.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+    unzip -q modelo.zip
+    tar czf '$VOSK/vosk-model-small-pt-0.3.tar.gz.part' vosk-model-small-pt-0.3
+    mv '$VOSK/vosk-model-small-pt-0.3.tar.gz.part' '$VOSK/vosk-model-small-pt-0.3.tar.gz'
+    cd / && rm -rf \"\$T\""
+fi
+
 passo "Chave mestra das chaves (criptografada pelo systemd, nunca aparece na tela)"
 mkdir -p /etc/openmausbot && chmod 700 /etc/openmausbot
 if [ ! -f "$CRED" ]; then

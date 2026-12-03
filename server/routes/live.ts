@@ -1,4 +1,8 @@
 // The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { LiveFishRelayCommand, LiveFishRelayEvent, LiveProvider, LiveSettings } from "../../shared/wire.ts";
@@ -22,6 +26,14 @@ export interface LiveRouteDeps {
   fishRelay(sessionId: string, token: string): { receive(events: LiveFishRelayEvent[], from?: number): void; poll(waitMs: number): Promise<{ commands: LiveFishRelayCommand[]; closed: boolean }> } | null;
   /** The Chat on voice, one for all the bots (server/chat-on.ts). */
   chatOn?: Pick<ChatOn, "start" | "end" | "state">;
+  /** The Vosk model the PC's "name + on" wake loads (installed by deploy/hostinger/instalar.sh); null when absent. */
+  wakeModel?: () => string | null;
+}
+
+/** ~/.local/share/vosk/vosk-model-small-pt-0.3.tar.gz, or OMB_VOSK_MODEL. */
+export function voskModelPath(env: NodeJS.ProcessEnv = process.env, exists: (path: string) => boolean = existsSync): string | null {
+  const path = env.OMB_VOSK_MODEL?.trim() || join(env.HOME || homedir(), ".local", "share", "vosk", "vosk-model-small-pt-0.3.tar.gz");
+  return exists(path) ? path : null;
 }
 
 const chatOnStartBody = z.object({
@@ -102,6 +114,14 @@ async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]):
 export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/live/")) return PASS;
+
+    if (method === "GET" && path === "/api/live/wake-model") {
+      const file = (deps.wakeModel ?? voskModelPath)();
+      if (!file) return json(res, 404, { error: "The voice wake model is not installed on the server. Run the server update." });
+      res.writeHead(200, { "content-type": "application/gzip", "content-length": String(statSync(file).size), "cache-control": "private, max-age=86400" });
+      await pipeline(createReadStream(file), res).catch(() => {});
+      return;
+    }
 
     if (path.startsWith("/api/live/chat-on")) {
       const chatOn = deps.chatOn;
