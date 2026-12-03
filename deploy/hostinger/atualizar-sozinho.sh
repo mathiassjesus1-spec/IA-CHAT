@@ -10,6 +10,7 @@ FONTE_ROOT=/root/ia-chat
 ESTADO=/etc/openmausbot
 LOG=/var/log/mausbot-atualiza.log
 [ "$(id -u)" = 0 ] || { echo "Rode como root."; exit 1; }
+export HOME="${HOME:-/root}"
 
 if [ "${1:-}" = "--ligar" ]; then
   RAMO="${MAUSBOT_RAMO:-main}"
@@ -25,6 +26,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+Environment=HOME=/root
 ExecStart=/usr/local/sbin/mausbot-atualizar
 UNIT
   cat > /etc/systemd/system/mausbot-atualizar.timer <<UNIT

@@ -11,6 +11,8 @@ FONTE=$CASA/ia-chat
 CRED=/etc/openmausbot/config-key.cred
 
 [ "$(id -u)" = 0 ] || { echo "Rode como root."; exit 1; }
+# Rodando sozinho (pelo relógio do systemd) não há HOME, e sem ele o gh não acha o login do GitHub.
+export HOME="${HOME:-/root}"
 passo() { printf '\n== %s\n' "$1"; }
 
 passo "Pacotes"
