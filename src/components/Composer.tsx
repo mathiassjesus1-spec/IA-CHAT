@@ -789,19 +789,7 @@ export function Composer({
             className={cn("pointer-events-none absolute -left-4 -right-4 bg-app", singleRow && !advanced ? "top-0" : "top-1/2", simpleDock ? "-bottom-4" : "-bottom-3")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, multiline ? "rounded-[18px]" : "rounded-[22px]") : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
-        {singleRow && !locked && (
-          <div className="flex shrink-0 items-center">
-            <PhonePlus
-              onAttach={() => fileInput.current?.click()}
-              goal={goal}
-              teach={canLearn ? teachTask : undefined}
-              approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }}
-              callBotId={bot && !group ? bot.id : undefined}
-              place={place}
-            />
-          </div>
-        )}
-        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] px-3 py-1.5", ELEVATED_FLOAT) : "contents"}>
+        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] py-1.5", locked ? "px-3" : "pl-1.5 pr-3", ELEVATED_FLOAT) : "contents"}>
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : "gap-1")}>
           <input
@@ -824,6 +812,9 @@ export function Composer({
               {modeBot && <PlaceMark bot={modeBot} task={composerTask} />}
             </div>
           )}
+          {/* The phone's + sits inside the message pill, a little smaller, so the row reads as one bar. */}
+          {singleRow && !locked && <div className="flex shrink-0 items-center self-end"><PhonePlus quiet="bold" onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined}
+            approval={approvalChoice && modeBot && { name: modeBot.name, choice: approvalChoice }} callBotId={bot && !group ? bot.id : undefined} place={place} /></div>}
           <MentionTextarea
           wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
           inputRef={inputRef} {...composerFocus}
